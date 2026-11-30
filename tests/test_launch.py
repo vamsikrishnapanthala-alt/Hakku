@@ -58,3 +58,45 @@ def test_free_port_skips_a_busy_port():
 def test_masked_never_shows_the_whole_key():
     assert launch.masked("sk_abcdefghijklmnop") == "sk_a...nop"
     assert launch.masked("short") == "***"
+
+
+def _zip(files):
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, data in files.items():
+            zf.writestr("Hakku-main/" + name, data)
+    return buf.getvalue()
+
+
+def test_updates_only_touch_app_static_and_requirements(tmp_path):
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "same.py").write_text("x = 1\n")
+    archive = _zip({
+        "app/same.py": "x = 1\n",            # unchanged: skipped
+        "app/main.py": "new\n",              # changed: taken
+        "static/app.js": "js\n",             # new file: taken
+        "requirements.txt": "fastapi\n",     # taken
+        "start-windows.bat": "@echo off\n",  # never replaced while it runs
+        ".env": "SARVAM_API_KEY=x\n",        # never touched
+        "app/../../evil.txt": "no\n",        # outside the folder: refused
+    })
+    assert sorted(launch.updated_files(archive, tmp_path)) == ["app/main.py", "requirements.txt", "static/app.js"]
+
+
+def test_no_update_without_the_switch(monkeypatch):
+    monkeypatch.delenv("HAKKU_AUTO_UPDATE", raising=False)
+    assert launch.self_update() is False
+
+
+def test_speech_to_text_failure_still_saves_a_working_key(tmp_path, monkeypatch, capsys):
+    env = tmp_path / ".env"
+    monkeypatch.setattr(launch, "ENV_FILE", env)
+    monkeypatch.setenv("SARVAM_API_KEY", "restored-after-test")
+    monkeypatch.setattr("builtins.input", lambda prompt="": "sk_good_key_123")
+    monkeypatch.setattr(launch, "check_sarvam", lambda: ("no_stt", "Sarvam speech-to-text answered 400: bad file"))
+    launch.setup_key()
+    assert env.read_text() == "SARVAM_API_KEY=sk_good_key_123\n"
+    assert "answered 400: bad file" in capsys.readouterr().out

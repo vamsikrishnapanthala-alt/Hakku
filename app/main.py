@@ -53,10 +53,14 @@ async def selftest() -> dict:
     """Open this in a browser to check that each configured key really works."""
     report = {}
     try:
-        await ai.speak("నమస్కారం", "te-IN")
+        heard = await ai.voice_check()
         report["sarvam"] = "ok"
+        report["sarvam_speech_to_text"] = f"ok (heard: {heard})"
     except ai.KeyNotSet:
         report["sarvam"] = "key not set"
+    except ai.SpeechToTextFailed as exc:
+        report["sarvam"] = "ok"
+        report["sarvam_speech_to_text"] = f"error: {exc}"
     except Exception as exc:
         report["sarvam"] = f"error: {exc}"
     try:

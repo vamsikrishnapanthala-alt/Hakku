@@ -7,12 +7,17 @@
 2. Asks once for your Sarvam API key, checks that Sarvam accepts it, and keeps
    it in the .env file on this computer.
 3. Starts Hakku on http://localhost:3000 and opens it in Chrome.
+
+start-windows.bat also sets HAKKU_AUTO_UPDATE=1, so each start first refreshes
+app/, static/ and requirements.txt from the GitHub repo (skipped when offline,
+or when this folder is a git clone).
 """
 from __future__ import annotations
 
 import asyncio
 import hashlib
 import http.client
+import io
 import json
 import os
 import socket
@@ -20,9 +25,11 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import webbrowser
+import zipfile
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 DEPS = ROOT / ".deps"
@@ -31,10 +38,55 @@ ENV_FILE = ROOT / ".env"
 REQUIREMENTS = ROOT / "requirements.txt"
 KEY = "SARVAM_API_KEY"
 FIRST_PORT = 3000
+REPO_ZIP = "https://codeload.github.com/vamsikrishnapanthala-alt/Hakku/zip/refs/heads/main"
 
 
 def say(line: str = "") -> None:
     print(("  " + line) if line else "", flush=True)
+
+
+# ---------------------------------------------------------------- updates from GitHub
+def updated_files(archive: bytes, root: Path = ROOT) -> Dict[str, bytes]:
+    """Files in a GitHub zip that differ from this folder: only app/, static/ and requirements.txt."""
+    changes: Dict[str, bytes] = {}
+    with zipfile.ZipFile(io.BytesIO(archive)) as zf:
+        for info in zf.infolist():
+            parts = info.filename.split("/", 1)          # "Hakku-main/app/main.py"
+            if info.is_dir() or len(parts) != 2:
+                continue
+            rel = parts[1]
+            if not (rel.startswith(("app/", "static/")) or rel == "requirements.txt"):
+                continue
+            target = (root / rel).resolve()
+            if root.resolve() not in target.parents:
+                continue
+            data = zf.read(info)
+            try:
+                if target.read_bytes() == data:
+                    continue
+            except OSError:
+                pass
+            changes[rel] = data
+    return changes
+
+
+def self_update() -> bool:
+    """Bring app/ and static/ up to date from GitHub. True if this starter itself changed."""
+    if os.environ.get("HAKKU_AUTO_UPDATE") != "1" or (ROOT / ".git").exists():
+        return False
+    try:
+        with urllib.request.urlopen(REPO_ZIP, timeout=15) as res:
+            changes = updated_files(res.read())
+        for rel, data in changes.items():          # all downloaded before anything is written
+            target = ROOT / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+    except Exception as exc:  # offline, GitHub down, a blocked network: run this copy
+        say(f"Could not check GitHub for updates ({exc.__class__.__name__}); using this copy.")
+        return False
+    if changes:
+        say(f"Updated {len(changes)} file(s) from GitHub: {', '.join(sorted(changes))}")
+    return "app/launch.py" in changes
 
 
 # ---------------------------------------------------------------- the app's parts
@@ -129,18 +181,21 @@ def ask_key() -> str:
 
 
 def check_sarvam() -> Tuple[str, str]:
-    """Ask Sarvam for one Telugu word: ('ok' | 'rejected' | 'unreachable' | 'missing', detail)."""
+    """Speak one Telugu word with Sarvam, then transcribe it back.
+    Returns ('ok' | 'no_stt' | 'rejected' | 'unreachable' | 'missing', detail)."""
     from app import ai
 
     try:
-        asyncio.run(ai.speak("నమస్కారం", "te-IN"))
+        asyncio.run(ai.voice_check())
         return "ok", ""
     except ai.KeyNotSet:
         return "missing", ""
+    except ai.SpeechToTextFailed as exc:
+        return "no_stt", str(exc)
     except Exception as exc:  # a refused key, or no internet
         status = getattr(getattr(exc, "response", None), "status_code", None)
         if status in (401, 403):
-            return "rejected", f"HTTP {status}"
+            return "rejected", str(exc)
         return "unreachable", str(exc) or exc.__class__.__name__
 
 
@@ -160,7 +215,7 @@ def setup_key() -> None:
         say("Checking the key with Sarvam...")
         status, detail = check_sarvam()
         if status == "rejected":
-            say(f"Sarvam did not accept the key {masked(key)} ({detail}).")
+            say(f"Sarvam did not accept the key {masked(key)}: {detail}")
             say("Copy it again from dashboard.sarvam.ai (API keys) and paste it below.")
             key = ""
             continue
@@ -168,7 +223,11 @@ def setup_key() -> None:
             ENV_FILE.write_text("\n".join(with_key(lines, key)) + "\n", encoding="utf-8")
             say("Saved in the .env file in this folder. It stays on this computer.")
         if status == "ok":
-            say(f"Sarvam key works ({masked(key)}): Telugu voice is on.")
+            say(f"Sarvam key works ({masked(key)}): Telugu voice and listening are on.")
+        elif status == "no_stt":
+            say(f"Sarvam voice works ({masked(key)}), but its speech-to-text refused the test:")
+            say(f"  {detail}")
+            say("Hakku starts anyway; if listening fails twice it switches to Chrome's own.")
         else:
             say(f"Could not reach Sarvam right now ({detail}).")
             say("Hakku starts anyway and uses the browser's voice until Sarvam answers.")
@@ -251,9 +310,14 @@ def main() -> int:
     say()
     if hakku_on(FIRST_PORT):
         url = f"http://localhost:{FIRST_PORT}"
-        say(f"Hakku is already running. Opening {url}")
+        say(f"Hakku is already running in another window. Opening {url}")
+        say("(To load a new version, close that other window and start again.)")
         open_browser(url)
         return 0
+    if self_update():
+        say("The starter itself changed: restarting with the new version...")
+        env = dict(os.environ, HAKKU_AUTO_UPDATE="0")
+        return subprocess.call([sys.executable, "-m", "app.launch"], cwd=str(ROOT), env=env)
     if not packages_ready() and not install_packages():
         return 1
     use_packages()

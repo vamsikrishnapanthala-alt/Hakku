@@ -23,6 +23,38 @@ class KeyNotSet(Exception):
     """Raised when a feature needs an API key that has not been configured."""
 
 
+def _check(res: httpx.Response, service: str) -> None:
+    """Raise on an HTTP error, keeping the provider's own explanation in the message."""
+    if res.status_code < 400:
+        return
+    detail = ""
+    try:
+        body = res.json()
+        err = body.get("error") if isinstance(body, dict) else None
+        if isinstance(err, dict):
+            detail = err.get("message") or err.get("code") or ""
+        elif err:
+            detail = err
+        elif isinstance(body, dict):
+            detail = body.get("message") or body.get("detail") or ""
+    except ValueError:
+        detail = res.text[:200]
+    message = f"{service} answered {res.status_code}" + (f": {detail}" if detail else "")
+    raise httpx.HTTPStatusError(message, request=res.request, response=res)
+
+
+AUDIO_TYPES = {".wav": "audio/wav", ".webm": "audio/webm", ".ogg": "audio/ogg",
+               ".m4a": "audio/mp4", ".mp4": "audio/mp4", ".mp3": "audio/mpeg"}
+
+
+def audio_type(filename: str, content_type: str) -> str:
+    """A plain MIME type: browsers send 'audio/webm;codecs=opus', which speech APIs may refuse."""
+    suffix = Path(filename or "").suffix.lower()
+    if suffix in AUDIO_TYPES:
+        return AUDIO_TYPES[suffix]
+    return (content_type or "").split(";")[0].strip().lower() or "application/octet-stream"
+
+
 def load_dotenv(path: str = ".env") -> None:
     """Read KEY=VALUE lines from .env if it exists. The app runs fine without it."""
     p = Path(path)
@@ -61,10 +93,11 @@ async def transcribe(audio: bytes, filename: str, content_type: str, language: s
         "mode": os.getenv("SARVAM_STT_MODE", "codemix"),
         "language_code": language or "unknown",
     }
-    files = {"file": (filename or "speech.webm", audio, content_type or "audio/webm")}
+    name = filename or "speech.wav"
+    files = {"file": (name, audio, audio_type(name, content_type))}
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
         res = await client.post(SARVAM_STT_URL, headers={"api-subscription-key": key}, data=data, files=files)
-    res.raise_for_status()
+    _check(res, "Sarvam speech-to-text")
     body = res.json()
     return {
         "transcript": (body.get("transcript") or "").strip(),
@@ -85,11 +118,26 @@ async def speak(text: str, language: str = "te-IN") -> dict:
     }
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
         res = await client.post(SARVAM_TTS_URL, headers={"api-subscription-key": key}, json=payload)
-    res.raise_for_status()
+    _check(res, "Sarvam text-to-speech")
     audios = res.json().get("audios") or []
     if not audios:
         raise RuntimeError("Sarvam returned no audio")
     return {"audio": audios[0], "mime": "audio/wav", "provider": "sarvam"}
+
+
+class SpeechToTextFailed(Exception):
+    """Text-to-speech worked with the key, but speech-to-text did not."""
+
+
+async def voice_check() -> str:
+    """Sarvam end to end: speak one Telugu word, then transcribe that audio back.
+    Returns what speech-to-text heard; raises if either step fails."""
+    spoken = await speak("నమస్కారం", "te-IN")
+    try:
+        heard = await transcribe(base64.b64decode(spoken["audio"]), "check.wav", "audio/wav", "te-IN")
+    except Exception as exc:
+        raise SpeechToTextFailed(str(exc)) from exc
+    return heard["transcript"]
 
 
 # ---------------------------------------------------------------- Anthropic
@@ -118,7 +166,7 @@ async def _claude(messages: list, system: str, max_tokens: int = 400) -> str:
     headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
         res = await client.post(ANTHROPIC_URL, headers=headers, json=payload)
-    res.raise_for_status()
+    _check(res, "Anthropic")
     return "".join(b.get("text", "") for b in res.json().get("content", []))
 
 

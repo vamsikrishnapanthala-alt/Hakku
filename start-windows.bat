@@ -23,6 +23,8 @@ call :find_python
 if not defined PY goto no_python
 
 :run
+rem Each start first fetches the newest app/ and static/ from GitHub (skipped when offline).
+set "HAKKU_AUTO_UPDATE=1"
 "%PY%" -m app.launch
 if errorlevel 1 goto failed
 goto :eof

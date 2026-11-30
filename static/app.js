@@ -580,10 +580,11 @@ function setOffset(hours) {
 const mic = $('#mic');
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recorder = null, chunks = [], meterStop = null, peak = 0, recStart = 0, recognition = null, autoStop = null;
+let sttFailures = 0; // two Sarvam failures in a row: listen with the browser instead
 
 function voiceMode() {
   if (!window.isSecureContext) return 'none';
-  if (state.keys.sarvam && navigator.mediaDevices && window.MediaRecorder) return 'sarvam';
+  if (state.keys.sarvam && sttFailures < 2 && navigator.mediaDevices && window.MediaRecorder) return 'sarvam';
   if (SR) return 'browser';
   return 'none';
 }
@@ -649,20 +650,59 @@ async function sendRecording(mime) {
   const seconds = (Date.now() - recStart) / 1000;
   if (seconds < 0.7 || peak < 0.015) { setMic('idle'); return onUnclear(); } // too short or too quiet
   setMic('busy');
-  const blob = new Blob(chunks, { type: mime || 'audio/webm' });
+  const recorded = new Blob(chunks, { type: mime || 'audio/webm' });
+  let audio = recorded, name = mime && mime.includes('mp4') ? 'speech.m4a' : 'speech.webm';
+  try { audio = await toWav16k(recorded); name = 'speech.wav'; } catch (err) { console.warn('WAV conversion failed; sending the recording as it is', err); }
   const form = new FormData();
-  form.append('audio', blob, mime && mime.includes('mp4') ? 'speech.m4a' : 'speech.webm');
+  form.append('audio', audio, name);
   form.append('language', $('#lang').value);
   try {
     const r = await api('/api/transcribe', form, true);
     setMic('idle');
+    sttFailures = 0;
     if (!r.transcript) return onUnclear();
     await handleUtterance(r.transcript);
   } catch (err) {
     setMic('idle');
-    if (err.status === 503) { state.keys.sarvam = false; renderStatus(); note('SARVAM_API_KEY not set: switched to browser speech.'); }
-    else note(`Speech service error: ${err.message}`);
+    if (err.status === 503) { state.keys.sarvam = false; renderStatus(); note('SARVAM_API_KEY not set: switched to browser speech.'); return; }
+    sttFailures += 1;
+    note(`Speech service error: ${err.message}`);
+    if (sttFailures >= 2 && SR) note('Sarvam speech-to-text failed twice: listening with Chrome\'s own speech recognition now. Replies still use the Sarvam voice.');
   }
+}
+
+// Speech APIs accept WAV everywhere: decode the browser's recording (WebM/Opus or MP4)
+// and turn it into 16 kHz mono 16-bit WAV, the rate Sarvam works best at.
+async function toWav16k(blob) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx();
+  try {
+    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const rate = 16000;
+    const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offline.destination);
+    source.start();
+    const rendered = await offline.startRendering();
+    return encodeWav(rendered.getChannelData(0), rate);
+  } finally {
+    ctx.close();
+  }
+}
+
+function encodeWav(samples, rate) {
+  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const text = (at, str) => { for (let i = 0; i < str.length; i++) view.setUint8(at + i, str.charCodeAt(i)); };
+  text(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true); text(8, 'WAVE');
+  text(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  text(36, 'data'); view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const x = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+  }
+  return new Blob([view.buffer], { type: 'audio/wav' });
 }
 
 function startBrowserRecognition() {

@@ -104,3 +104,25 @@ def test_claim_letter_quotes_the_clause():
 def test_nch_link_is_prefilled():
     r = client.post("/api/nch", json={"text": "bike repair not done"}).json()
     assert r["url"].startswith("https://wa.me/918800001915?text=")
+
+
+def test_audio_type_is_plain_for_speech_api():
+    from app import ai
+
+    assert ai.audio_type("speech.wav", "audio/wav") == "audio/wav"
+    assert ai.audio_type("speech.webm", "audio/webm;codecs=opus") == "audio/webm"
+    assert ai.audio_type("blob", "audio/webm;codecs=opus") == "audio/webm"
+    assert ai.audio_type("", "") == "application/octet-stream"
+
+
+def test_provider_error_message_is_kept():
+    import httpx
+    import pytest
+    from app import ai
+
+    req = httpx.Request("POST", ai.SARVAM_STT_URL)
+    res = httpx.Response(400, json={"error": {"message": "Invalid file type", "code": "invalid_request_error"}}, request=req)
+    with pytest.raises(httpx.HTTPStatusError) as caught:
+        ai._check(res, "Sarvam speech-to-text")
+    assert str(caught.value) == "Sarvam speech-to-text answered 400: Invalid file type"
+    assert caught.value.response.status_code == 400

@@ -18,7 +18,7 @@ Then open **http://localhost:3000**. No keys and no `.env` file are needed.
 
 Without Docker:
 
-- **Windows, no typing:** double-click `start-windows.bat`. It finds Python (Anaconda or python.org), downloads the app's parts into `.deps` on the first run, asks once for the Sarvam key (checks it with Sarvam, keeps it in `.env`), and opens the app in Chrome. Keep its window open while you use the app.
+- **Windows, no typing:** double-click `start-windows.bat`. It finds Python (Anaconda or python.org), downloads the app's parts into `.deps` on the first run, and asks once for the Sarvam key. It checks the key by having Sarvam speak a Telugu word and transcribe it back, then keeps the key in `.env` and opens the app in Chrome. On each start it also refreshes `app/` and `static/` from this repo (skipped when offline). Keep its window open while you use the app.
 - **Any computer with Python 3.8 or newer:** `python -m app.launch` does the same.
 - **By hand:**
 
