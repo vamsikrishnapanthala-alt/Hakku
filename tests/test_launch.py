@@ -100,3 +100,26 @@ def test_speech_to_text_failure_still_saves_a_working_key(tmp_path, monkeypatch,
     launch.setup_key()
     assert env.read_text() == "SARVAM_API_KEY=sk_good_key_123\n"
     assert "answered 400: bad file" in capsys.readouterr().out
+
+
+def test_code_version_changes_with_the_code(tmp_path):
+    from app.version import code_version
+
+    (tmp_path / "app").mkdir()
+    (tmp_path / "static").mkdir()
+    (tmp_path / "app" / "main.py").write_text("a = 1\n")
+    (tmp_path / "static" / "app.js").write_text("x;\n")
+    first = code_version(tmp_path)
+    (tmp_path / "app" / "__pycache__").mkdir()
+    (tmp_path / "app" / "__pycache__" / "main.cpython-314.pyc").write_bytes(b"\0")
+    assert code_version(tmp_path) == first          # caches don't count
+    (tmp_path / "static" / "app.js").write_text("y;\n")
+    assert code_version(tmp_path) != first
+
+
+def test_health_reports_the_running_version():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.version import code_version
+
+    assert TestClient(app).get("/api/health").json() == {"ok": True, "version": code_version()}

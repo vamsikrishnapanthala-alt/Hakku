@@ -38,7 +38,7 @@ ENV_FILE = ROOT / ".env"
 REQUIREMENTS = ROOT / "requirements.txt"
 KEY = "SARVAM_API_KEY"
 FIRST_PORT = 3000
-REPO_ZIP = "https://codeload.github.com/vamsikrishnapanthala-alt/Hakku/zip/refs/heads/main"
+REPO_ZIP = os.environ.get("HAKKU_REPO_ZIP", "https://codeload.github.com/vamsikrishnapanthala-alt/Hakku/zip/refs/heads/main")
 
 
 def say(line: str = "") -> None:
@@ -308,16 +308,26 @@ def main() -> int:
     os.chdir(ROOT)
     say("Hakku: starting on this computer")
     say()
-    if hakku_on(FIRST_PORT):
-        url = f"http://localhost:{FIRST_PORT}"
-        say(f"Hakku is already running in another window. Opening {url}")
-        say("(To load a new version, close that other window and start again.)")
-        open_browser(url)
-        return 0
     if self_update():
         say("The starter itself changed: restarting with the new version...")
         env = dict(os.environ, HAKKU_AUTO_UPDATE="0")
         return subprocess.call([sys.executable, "-m", "app.launch"], cwd=str(ROOT), env=env)
+    from app.version import code_version
+
+    now, older = code_version(ROOT), False
+    for port in range(FIRST_PORT, FIRST_PORT + 10):     # a copy already running?
+        info = get_json(port, "/api/health", timeout=1.0) or {}
+        if info.get("ok") is not True:
+            continue
+        if info.get("version") == now:
+            url = f"http://localhost:{port}"
+            say(f"Hakku is already running in another window. Opening {url}")
+            open_browser(url)
+            return 0
+        older = True
+    if older:
+        say("An older Hakku is still running in another black window.")
+        say("Starting this newer version next to it. You can close the old window.")
     if not packages_ready() and not install_packages():
         return 1
     use_packages()

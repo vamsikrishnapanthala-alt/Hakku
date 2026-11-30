@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import ai, classifier, letters, rules
+from .version import code_version
 
 ai.load_dotenv()
 log = logging.getLogger("hakku")
@@ -32,9 +33,12 @@ def index() -> FileResponse:
     return FileResponse(STATIC / "index.html")
 
 
+VERSION = code_version()
+
+
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True}
+    return {"ok": True, "version": VERSION}
 
 
 @app.get("/api/config")
