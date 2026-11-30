@@ -6,7 +6,7 @@ Hakku is a Telugu voice agent that turns an electricity complaint into a compens
 
 In Andhra Pradesh, the regulator (APERC) sets deadlines for fixing power faults. It also makes the power company pay compensation when a deadline is missed. Take a failed transformer in a village: it must be replaced within 48 hours, or every affected household is owed ₹100. Most of that money is only paid if the consumer claims it within 30 days, and almost nobody does: APSPDCL's automatic compensation for January–March 2026 came to about ₹2 lakh across the whole company.
 
-With Hakku, a farmer says what happened in Telugu. The agent tells him the rule, clause by clause, and watches the deadline. When the deadline is missed, it drafts the claim. If the claim isn't paid, it drafts the escalation to the grievance forum. Problems that aren't about electricity get sent where they belong: the National Consumer Helpline for a company, 1930 for fraud.
+With Hakku, a farmer says what happened in Telugu. The agent tells him the rule, clause by clause, and watches the deadline. When the deadline is missed, it drafts the claim. If the claim isn't paid, it drafts the escalation to the grievance forum. Any other complaint is taken too. Garbage, drains, drinking water, street lights and roads are the Gram Panchayat's duty under Section 45 of the AP Panchayat Raj Act, 1994, or the municipality's in towns. For these, Hakku names the office, writes the complaint in Telugu and English, and sends it through AP's grievance system (PGRS): call 1100, WhatsApp 9552300009, or meekosam.ap.gov.in. Problems with a company go to the National Consumer Helpline, and fraud goes to 1930.
 
 ## Run it
 
@@ -42,6 +42,8 @@ uvicorn app.main:app --port 3000
 Copy `.env.example` to `.env` and fill in the keys you have. Missing keys show **key not set**, and the app keeps working.
 
 ## Try it (60 seconds)
+
+Open `http://localhost:3000/?demo` for one-tap example complaints and the full demo clock (+12 h, +2 days, +30 days). The plain page shows one question, a mic and, once a complaint exists, a +2 days button.
 
 1. Tap the **⚡ ట్రాన్స్‌ఫార్మర్** example, or hold the mic and say *"maa oori transformer kaalipoyindi, rendu rojulaindi"*.
 2. Answer the questions: village (*Yerpedu*), complaint number (*okati rendu moodu…*), then confirm.

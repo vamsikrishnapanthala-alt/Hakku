@@ -25,24 +25,28 @@ const state = {
   speakChain: Promise.resolve(),
   recording: false,
 };
+const DEMO = new URLSearchParams(location.search).has('demo'); // ?demo shows example buttons and the full demo clock
+if (DEMO) document.body.classList.add('demo');
 const now = () => new Date(Date.now() + state.offsetMs);
 const iso = (d = now()) => d.toISOString();
 const spaced = (digits) => String(digits).split('').join(' ');
 
 // ------------------------------------------------------------------ what Hakku says
 const T = {
-  greet: { te: 'నమస్కారం! ఏమైందో చెప్పండి. కరెంట్ సమస్య అయితే మీ హక్కులు చెబుతాను.', en: 'Hello! Tell me what happened. If it is a power problem, I will tell you your rights.' },
+  greet: { te: 'నమస్కారం! మీ ఫిర్యాదు ఏంటి? మైక్ నొక్కి చెప్పండి.', en: 'Hello! What is your complaint? Tap the mic and tell me.' },
   unclear: { te: 'సరిగా వినిపించలేదు. ఫోన్ దగ్గరగా పెట్టుకుని మళ్ళీ చెప్పండి.', en: "I couldn't hear that clearly. Hold the phone closer and say it again." },
   pictures: { te: 'ఈ బొమ్మల్లో మీ సమస్య ఏదో నొక్కండి.', en: 'Tap the picture that shows your problem.' },
-  unknownTopic: { te: 'క్షమించండి, ఈ సమస్యకు ఇంకా సహాయం చేయలేను. కరెంట్, కంపెనీ, మోసం సమస్యలకు సహాయం చేస్తాను. మళ్ళీ చెప్పండి.', en: "Sorry, I can't help with this yet. I help with power problems, problems with a company, and fraud. Please say it again." },
+  unknownTopic: { te: 'మీ ఫిర్యాదు కొంచెం వివరంగా చెప్పండి: ఏం జరిగింది, ఎక్కడ?', en: 'Please tell me a little more: what happened, and where?' },
   askScope: { te: 'కరెంట్ మీ ఇంట్లో మాత్రమే పోయిందా, లేక వీధి మొత్తం పోయిందా?', en: 'Is the power off only in your house, or in the whole street?' },
   askStreetKind: { te: 'ట్రాన్స్‌ఫార్మర్ కాలిపోయిందా, లేక లైన్ తెగిపోయిందా?', en: 'Did the transformer burn out, or did a line break?' },
   askPlace: { te: 'మీ ఊరి పేరు చెప్పండి.', en: 'What is the name of your village?' },
   askSince: { te: 'ఈ సమస్య ఎప్పటి నుండి ఉంది?', en: 'Since when has this been happening?' },
   askComplaint: { te: '1912 కి ఫిర్యాదు చేశారా? చేస్తే ఫిర్యాదు నంబర్ చెప్పండి. లేకపోతే "లేదు" అనండి.', en: 'Did you complain to 1912? If yes, tell me the complaint number. If not, say "no".' },
-  call1912: { te: 'ముందు 1912 కి కాల్ చేసి ఫిర్యాదు చేయండి. వారు ఇచ్చే నంబర్ నాకు చెప్పండి.', en: 'First call 1912 and register the complaint. Then tell me the number they give you.' },
+  call1912: { te: 'సరే. 1912 కి కాల్ చేసి ఫిర్యాదు నమోదు చేయండి. గడువు ఇప్పటి నుండి లెక్కిస్తాను.', en: 'OK. Call 1912 to register the complaint. I will count the deadline from now.' },
   restart: { te: 'సరే, మళ్ళీ మొదటి నుండి చెప్పండి.', en: "OK, let's start again. Tell me what happened." },
-  askService: { te: 'క్లెయిమ్ కోసం మీ కరెంట్ బిల్లు ఫోటో తీయండి, లేదా సర్వీస్ నంబర్ ఒక్కో అంకె చెప్పండి.', en: 'For the claim, take a photo of your electricity bill, or say the service number digit by digit.' },
+  askService: { te: 'క్లెయిమ్ లేఖ కోసం మీ కరెంట్ సర్వీస్ నంబర్ ఒక్కో అంకె చెప్పండి (బిల్లు మీద ఉంటుంది).', en: 'For the claim letter, say your electricity service number digit by digit (it is on your bill).' },
+  civic: (r) => ({ te: `ఇది ${r.office_te} బాధ్యత. మీ ఫిర్యాదు సిద్ధంగా ఉంది. 1100 కి కాల్ చేయండి, లేదా WhatsApp లో పంపండి.`, en: `This is the job of the ${r.office_en}. Your complaint is ready. Call 1100, or send it on WhatsApp.` }),
+  watching: { te: 'గడువు నేను గమనిస్తాను. సరిచేస్తే "సరిచేశారు" నొక్కండి. ఇంకో ఫిర్యాదు ఉంటే చెప్పండి.', en: 'I will watch the deadline. Tap "Fixed" when it is fixed. Tell me if you have another complaint.' },
   claimReady: { te: 'మీ క్లెయిమ్ సిద్ధంగా ఉంది. ప్రింట్ చేయండి లేదా WhatsApp లో పంపండి. 30 రోజుల్లోపు పంపాలి.', en: 'Your claim is ready. Print it or share it on WhatsApp. It must be sent within 30 days.' },
   claimLater: { te: 'సరే. క్లెయిమ్ కావాలంటే "క్లెయిమ్ లేఖ" బటన్ నొక్కండి. 30 రోజుల గడువు గుర్తుంచుకోండి.', en: 'OK. When you want it, tap "Claim letter". Remember the 30-day limit.' },
   fixed: { te: 'సమస్య పరిష్కారమైంది. మంచిది!', en: 'Problem fixed. Good!' },
@@ -228,17 +232,34 @@ async function handleUtterance(raw) {
       case 'street_kind': return await answerStreetKind(text);
       case 'place': return await answerPlace(text);
       case 'since': return await answerSince(text);
-      case 'complaint': case 'complaint_after_call': return await answerComplaint(text);
+      case 'complaint': return await answerComplaint(text);
       case 'confirm': return await answerConfirm(text);
       case 'service': return await answerService(text);
       case 'service_confirm': return await answerServiceConfirm(text);
       case 'claim_yes': return await answerClaim(text);
+      case 'civic_place': return await answerCivicPlace(text);
       default: return await describe(text);
     }
   } catch (err) {
     console.error(err);
     note(`Something went wrong: ${err.message}`);
   }
+}
+
+const words = (text) => text.trim().split(/\s+/).length;
+
+// A long answer that is clearly a different kind of complaint (garbage, a company, fraud) starts over.
+async function isOtherComplaint(text) {
+  if (words(text) < 5) return false;
+  const u = await api('/api/understand', { text });
+  return ['civic', 'consumer', 'fraud'].includes(u.route);
+}
+
+// The person started a new complaint instead of answering the question.
+function startOver(text) {
+  state.draft = null; state.expect = 'describe'; state.failures = 0;
+  hideChoices();
+  return describe(text);
 }
 
 async function parse(text, expect) {
@@ -265,6 +286,7 @@ async function describe(text) {
   if (u.secret_warning) say(T.secret);
   if (u.route === 'fraud') { state.failures = 0; showFraudCard(); return say(T.fraud); }
   if (u.route === 'consumer') { state.failures = 0; return showConsumerCard(text); }
+  if (u.route === 'civic' || u.route === 'general') { state.failures = 0; return civicFlow(text, u); }
   if (u.route !== 'electricity') {
     state.failures += 1;
     if (state.failures >= 2) { say(T.pictures); return showChoices(['transformer_failure', 'line_breakdown', 'fuse_off', 'voltage', 'meter', 'bill'], pickProblem); }
@@ -278,7 +300,7 @@ async function describe(text) {
     hours_ago: u.hours_ago, affected: u.affected, complaint_number: u.complaint_number,
   };
   if (u.complaint_number) state.draft.registered_at = startTime(u.hours_ago);
-  note(`Understood by ${u.engine === 'claude' ? 'Claude' : 'built-in engine'}: ${ruleName(u.problem_type, 'en')}`);
+  console.info(`Understood by ${u.engine === 'claude' ? 'Claude' : 'built-in engine'}: ${ruleName(u.problem_type, 'en')}`);
   nextStep();
 }
 
@@ -307,7 +329,6 @@ function nextStep() {
     d.complaint_asked = true;
     return ask('complaint', T.askComplaint, ['no'], () => answerComplaint('ledu'));
   }
-  if (!d.complaint_number) { showCallCard(); return ask('complaint_after_call', T.call1912); }
   if (!d.confirmed) {
     return ask('confirm', T.confirm(d), ['yes', 'no'], (id) => answerConfirm(id === 'yes' ? 'avunu' : 'kaadu'));
   }
@@ -315,26 +336,39 @@ function nextStep() {
 }
 
 async function answerScope(text) {
+  if (await isOtherComplaint(text)) return startOver(text);
   const v = await parse(text, 'scope');
+  if (!v && words(text) >= 4) return startOver(text);
   if (!v) return onUnclear({ msg: T.askScope, choices: ['single', 'many'], onPick: (id) => { state.draft.affected = id; nextStep(); } });
   state.failures = 0; state.draft.affected = v; nextStep();
 }
 
 async function answerStreetKind(text) {
+  if (await isOtherComplaint(text)) return startOver(text);
   const v = await parse(text, 'street_kind');
+  if (!v && words(text) >= 4) return startOver(text);
   if (!v) return onUnclear({ msg: T.askStreetKind, choices: ['transformer_failure', 'line_breakdown'], onPick: (id) => { state.draft.problem_type = id; nextStep(); } });
   state.failures = 0; state.draft.problem_type = v; nextStep();
 }
 
+// Any village name is fine: known towns get their town/rural status, others count as villages.
+function placeFrom(v, text) {
+  if (v) return { place: v.name, place_te: v.name_te, area: v.area || 'rural' };
+  const name = text.replace(/^(maa|ma|mana|naa)\s+(ooru|oori|uru|vooru|gramam)\s*/i, '').replace(/^(మా|మన)\s*(ఊరు|ఊరి|గ్రామం)\s*/, '').replace(/[.,!?]+$/, '').trim() || text.trim();
+  return { place: name, place_te: name, area: 'rural' };
+}
+
 async function answerPlace(text) {
+  if (await isOtherComplaint(text)) return startOver(text);
   const v = await parse(text, 'place');
-  if (!v) return onUnclear({ msg: T.askPlace });
+  if (!v && words(text) >= 5) return startOver(text);
   state.failures = 0;
-  Object.assign(state.draft, { place: v.name, place_te: v.name_te, area: v.area || state.draft.area || 'rural' });
+  Object.assign(state.draft, placeFrom(v, text));
   nextStep();
 }
 
 async function answerSince(text) {
+  if (await isOtherComplaint(text)) return startOver(text);
   const v = await parse(text, 'since');
   if (v == null) {
     if (state.failures >= 1) { state.draft.hours_ago = 0; note('Time not understood; the clock starts now.'); return nextStep(); }
@@ -346,18 +380,28 @@ async function answerSince(text) {
 async function answerComplaint(text) {
   const d = state.draft;
   const v = await parse(text, 'complaint');
-  if (v === false) { d.complaint_asked = true; return nextStep(); }
-  if (!v) return onUnclear({ msg: state.expect === 'complaint' ? T.askComplaint : T.call1912 });
+  if (!v && v !== false && words(text) >= 5) return startOver(text);
+  if (!v) {
+    // No number yet (or not understood twice): never block. Count the deadline from now.
+    if (v !== false && state.failures < 1) { state.failures += 1; return ask('complaint', T.askComplaint, ['no'], () => answerComplaint('ledu')); }
+    state.failures = 0;
+    d.complaint_asked = true;
+    d.registered_at = iso();
+    showCallCard();
+    say(T.call1912);
+    return nextStep();
+  }
   state.failures = 0;
   d.complaint_number = v;
-  // Already complained earlier: the clock started when the problem was reported.
-  d.registered_at = state.expect === 'complaint' ? startTime(d.hours_ago) : iso();
+  d.registered_at = startTime(d.hours_ago); // complained earlier: the clock started when it was reported
   say(T.complaintGot(v));
   nextStep();
 }
 
 async function answerConfirm(text) {
+  if (await isOtherComplaint(text)) return startOver(text);
   const v = await parse(text, 'yesno');
+  if (v == null && words(text) >= 4) return startOver(text);
   if (v === true) { state.draft.confirmed = true; return nextStep(); }
   if (v === false) { state.draft = null; state.expect = 'describe'; return say(T.restart); }
   onUnclear({ msg: T.confirm(state.draft), choices: ['yes', 'no'], onPick: (id) => answerConfirm(id === 'yes' ? 'avunu' : 'kaadu') });
@@ -381,14 +425,22 @@ async function createCase() {
   state.draft = null;
   $('#cards').innerHTML = '';
   say(T.rule(a));
-  state.serviceCaseId = c.id;
-  ask('service', T.askService, ['later'], () => { state.expect = 'describe'; note('Add the service number later from the complaint card.'); });
+  say(T.watching);
+  state.expect = 'describe';
   renderCases();
+}
+
+// A claim letter needs the service number: ask for it once, then write the letter.
+function claimFor(c) {
+  if (c.service_number) return makeLetter(c, 'claim');
+  state.serviceCaseId = c.id;
+  state.claimAfterService = c.id;
+  ask('service', T.askService, ['later'], () => { state.expect = 'describe'; state.claimAfterService = null; makeLetter(c, 'claim'); });
 }
 
 async function answerService(text) {
   const v = await parse(text, 'digits');
-  if (!v && text.length > 12) { state.expect = 'describe'; return describe(text); } // a new complaint, not a number
+  if (!v && words(text) >= 4) return startOver(text); // a new complaint, not a number
   if (!v) return onUnclear({ msg: T.askService });
   state.failures = 0;
   state.pendingService = v;
@@ -402,14 +454,15 @@ async function answerServiceConfirm(text) {
   const c = caseById(state.serviceCaseId);
   if (c) { c.service_number = state.pendingService; saveCases(); renderCases(); }
   state.expect = 'describe';
-  note('Service number saved. Watching the deadline.');
+  if (c && state.claimAfterService === c.id) { state.claimAfterService = null; return makeLetter(c, 'claim'); }
+  note('Service number saved.');
 }
 
 async function answerClaim(text) {
   const v = await parse(text, 'yesno');
   const c = caseById(state.pendingClaimId);
   state.expect = 'describe';
-  if (v === true && c) return makeLetter(c, 'claim');
+  if (v === true && c) return claimFor(c);
   if (v === false) return say(T.claimLater);
   state.expect = 'claim_yes';
   onUnclear({ msg: T.missed(c ? c.amount_due : ''), choices: ['yes', 'no'], onPick: (id) => answerClaim(id === 'yes' ? 'avunu' : 'kaadu') });
@@ -449,6 +502,45 @@ function showFraudCard() {
     <p class="meta">మీ బ్యాంక్‌కి కాల్ చేసి కార్డ్/UPI బ్లాక్ చేయించండి. · Call your bank to block the card or UPI.</p>`);
 }
 
+// Any other public problem: who is responsible, the complaint written out, and where to send it.
+async function civicFlow(text, u) {
+  const place = u.place || null;
+  state.draft = {
+    kind: 'civic', civic_type: u.civic_type, text, hours_ago: u.hours_ago,
+    place: place && place.name, place_te: place && place.name_te, area: (place && place.area) || 'rural',
+  };
+  if (!state.draft.place) return ask('civic_place', T.askPlace);
+  return showCivicCard();
+}
+
+async function answerCivicPlace(text) {
+  const v = await parse(text, 'place');
+  if (!v && words(text) >= 5) return startOver(text);
+  Object.assign(state.draft, placeFrom(v, text));
+  return showCivicCard();
+}
+
+async function showCivicCard() {
+  const d = state.draft;
+  state.draft = null; state.expect = 'describe';
+  const r = await api('/api/civic', { text: d.text, civic_type: d.civic_type, place: d.place, place_te: d.place_te, area: d.area, hours_ago: d.hours_ago });
+  const el = card('civic', `
+    <h3>📝 మీ ఫిర్యాదు <small>Your complaint</small></h3>
+    <p>బాధ్యత: <b>${r.office_te}</b> <span class="meta">· Responsible: ${r.office_en}</span></p>
+    ${r.law_te ? `<p class="law">⚖ ${r.law_te}<br><span class="meta">${r.law_en}</span></p>` : ''}
+    <pre></pre>
+    <div class="actions">
+      <a class="primary" href="${r.whatsapp}" target="_blank" rel="noopener">WhatsApp లో పంపండి · Send on WhatsApp</a>
+      <a href="tel:${r.call}">📞 ${r.call}</a>
+      <a href="${r.web}" target="_blank" rel="noopener">meekosam.ap.gov.in</a>
+      <button data-copy>Copy</button>
+    </div>
+    <p class="meta">ప్రభుత్వ ఫిర్యాదుల వ్యవస్థ (PGRS): 1100 కి కాల్, WhatsApp, వెబ్‌సైట్, లేదా మీ గ్రామ/వార్డు సచివాలయం. · AP's grievance system (PGRS): call 1100, WhatsApp, the website, or your village/ward secretariat.</p>`);
+  el.querySelector('pre').textContent = `${r.te}\n\n${r.en}`;
+  el.querySelector('[data-copy]').onclick = () => navigator.clipboard && navigator.clipboard.writeText(`${r.te}\n\n${r.en}`);
+  say(T.civic(r));
+}
+
 function showCallCard() {
   card('', `
     <h3>📞 1912 <small>APSPDCL complaint line</small></h3>
@@ -482,7 +574,7 @@ const STATUS = {
 function renderCases() {
   const box = $('#cases');
   box.innerHTML = '';
-  if (!state.cases.length) { box.innerHTML = '<p class="empty">ఇంకా ఫిర్యాదులు లేవు · No complaints yet.</p>'; return; }
+  $('#cases-panel').hidden = !state.cases.length;
   state.cases.forEach((c) => {
     const [cls, label] = STATUS[c.status] || STATUS.open;
     const cd = countdown(c);
@@ -490,19 +582,14 @@ function renderCases() {
     const el = document.createElement('div');
     el.className = 'card';
     el.innerHTML = `
-      <h3>${ruleName(c.problem_type, 'te')} <small>${ruleName(c.problem_type, 'en')}</small></h3>
-      <span class="pill ${cls}">${label}</span>
-      <p class="meta">${c.place_te || ''} ${c.place ? `· ${c.place}` : ''} (${c.area}) · ఫిర్యాదు #${c.complaint_number || '—'} · సర్వీస్ నం. ${c.service_number || '—'}</p>
-      <p class="meta">Rule ${c.clause}: fix within ${c.limit_en} · ₹${c.rate}${c.per_day ? '/day' : ''} · ${c.mode === 'automatic' ? 'paid automatically' : 'must be claimed within 30 days'}</p>
-      <p class="meta">Clock from ${fmt(c.registered_at)} · Deadline ${fmt(c.deadline)}</p>
+      <div class="case-head"><h3>${ruleName(c.problem_type, 'te')} <small>${ruleName(c.problem_type, 'en')}</small></h3><span class="pill ${cls}">${label}</span></div>
+      <p class="meta">📍 ${c.place_te || c.place || '—'} · ₹${c.rate}${c.per_day ? '/day' : ''} · Rule ${c.clause}${c.complaint_number ? ` · 1912 #${c.complaint_number}` : ''}</p>
       ${c.status === 'fixed' ? '' : `<p class="countdown ${cd.late ? 'late' : ''}" data-cd="${c.id}">${cd.text}</p>`}
       <div class="actions">
         ${c.status === 'open' ? '<button data-act="fixed">✓ సరిచేశారు · Fixed</button>' : ''}
-        <button data-act="claim" class="${c.status === 'missed' ? 'primary' : ''}" ${['missed', 'claimed'].includes(c.status) ? '' : 'disabled'}>📄 క్లెయిమ్ లేఖ · Claim letter</button>
-        ${c.status === 'claimed' ? `<button data-act="cgrf" ${payDue ? 'class="primary"' : 'disabled'} title="After the 90-day payment window">⚖ CGRF</button>` : ''}
-        <button data-act="bill">📷 బిల్లు · Bill</button>
-        <a href="tel:1912">📞 1912</a>
-        <button data-act="delete" title="Delete">🗑</button>
+        ${['missed', 'claimed'].includes(c.status) ? '<button data-act="claim" class="primary">📄 క్లెయిమ్ లేఖ · Claim letter</button>' : ''}
+        ${payDue ? '<button data-act="cgrf" class="primary">⚖ CGRF</button>' : ''}
+        <button data-act="delete" class="ghost" title="Delete" aria-label="Delete">🗑</button>
       </div>`;
     el.querySelectorAll('[data-act]').forEach((b) => { b.onclick = () => caseAction(c.id, b.dataset.act); });
     box.append(el);
@@ -513,7 +600,7 @@ async function caseAction(id, act) {
   const c = caseById(id);
   if (!c) return;
   if (act === 'fixed') { c.status = 'fixed'; say(T.fixed); }
-  if (act === 'claim') return makeLetter(c, 'claim');
+  if (act === 'claim') return claimFor(c);
   if (act === 'cgrf') { say(T.cgrfDue); return makeLetter(c, 'cgrf'); }
   if (act === 'bill') { state.serviceCaseId = id; $('#bill-input').click(); return; }
   if (act === 'delete') { state.cases = state.cases.filter((x) => x.id !== id); }
@@ -594,12 +681,12 @@ function setMic(mode) {
   mic.classList.toggle('busy', mode === 'busy');
   $('#mic-label').innerHTML = mode === 'recording' ? 'వింటున్నాను…<br><small>Listening — release to send</small>'
     : mode === 'busy' ? 'అర్థం చేసుకుంటున్నాను…<br><small>Working…</small>'
-      : 'నొక్కి పట్టుకుని మాట్లాడండి<br><small>Hold to speak</small>';
+      : 'నొక్కి మాట్లాడండి<br><small>Tap to speak</small>';
 }
 
 async function startListening() {
   const mode = voiceMode();
-  if (mode === 'none') { say(T.noMic); $('#typed').focus(); return; }
+  if (mode === 'none') { say(T.noMic); showTyping(); return; }
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   state.recording = true; setMic('recording');
   if (mode === 'browser') return startBrowserRecognition();
@@ -760,15 +847,22 @@ $('#bill-input').addEventListener('change', async (e) => {
 
 // ------------------------------------------------------------------ start-up
 function renderStatus() {
-  const v = voiceMode();
-  const voice = { sarvam: 'Voice: Sarvam', browser: 'Voice: browser', none: 'Voice: type only' }[v];
-  $('#chip-voice').textContent = state.keys.sarvam ? voice : `${voice} (Sarvam key not set)`;
-  $('#chip-voice').title = state.keys.sarvam ? 'Sarvam speech-to-text and Telugu voice' : 'SARVAM_API_KEY not set';
-  $('#chip-voice').classList.toggle('off', !state.keys.sarvam);
-  $('#chip-brain').textContent = state.keys.anthropic ? 'Brain: Claude + rules' : 'Brain: built-in (Claude key not set)';
-  $('#chip-brain').title = state.keys.anthropic ? 'Claude understands; the rules table decides' : 'ANTHROPIC_API_KEY not set: built-in Telugu/English engine';
-  $('#chip-brain').classList.toggle('off', !state.keys.anthropic);
+  // Missing keys are shown in the footer: the app works without them.
+  const missing = [];
+  if (!state.keys.sarvam) missing.push(`Sarvam key not set: ${voiceMode() === 'browser' ? 'browser voice' : 'type instead'}`);
+  if (!state.keys.anthropic) missing.push('Claude key not set: built-in engine');
+  $('#keys-status').textContent = missing.length ? ` · ${missing.join(' · ')}` : '';
   $('#speaker').textContent = state.speakerOn ? '🔊' : '🔇';
+}
+
+function showTyping() { $('#typeform').hidden = false; $('#typed').focus(); }
+
+function newComplaint() {
+  state.expect = 'describe'; state.draft = null; state.failures = 0; state.pendingClaimId = null; state.claimAfterService = null;
+  hideChoices();
+  $('#chat').innerHTML = '';
+  $('#cards').innerHTML = '';
+  say(T.greet);
 }
 
 async function init() {
@@ -781,6 +875,7 @@ async function init() {
   renderCases();
   $('#clock-label').textContent = `⏱ +${Math.round(state.offsetMs / 3600e3)} h`;
   addMsg('bot', T.greet.te, T.greet.en);
+  if (voiceMode() === 'none') showTyping();
   if (voiceMode() === 'none') note(window.isSecureContext ? 'No speech support in this browser: type instead.' : 'Microphone needs https or localhost: type instead.');
   if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
   setInterval(tick, 1000);
@@ -800,6 +895,8 @@ $('#demo-chips').addEventListener('click', (e) => {
   handleUtterance(b.dataset.demo);
 });
 document.querySelectorAll('[data-ff]').forEach((b) => { b.onclick = () => setOffset(Number(b.dataset.ff)); });
+$('#kbd').onclick = () => { const f = $('#typeform'); f.hidden = !f.hidden; if (!f.hidden) $('#typed').focus(); };
+$('#new-complaint').onclick = newComplaint;
 $('#speaker').onclick = () => {
   state.speakerOn = !state.speakerOn; store.set('hakku.speaker', state.speakerOn);
   if (!state.speakerOn && 'speechSynthesis' in window) speechSynthesis.cancel();

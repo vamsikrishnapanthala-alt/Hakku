@@ -99,3 +99,75 @@ def nch_link(text: str) -> dict:
         "What I want: repair, replacement or refund"
     )
     return {"url": f"https://wa.me/{NCH_WHATSAPP}?text={quote(body)}", "message": body, "phone": "1915"}
+
+
+# ---------------------------------------------------------------- any other public problem
+PGRS_CALL = "1100"                                   # Meekosam / PGRS toll-free call centre
+PGRS_WEB = "https://meekosam.ap.gov.in"              # Public Grievance Redressal System
+PGRS_WHATSAPP = "919552300009"                       # AP government's WhatsApp Governance number
+
+CIVIC_KINDS = {
+    "garbage": ("చెత్త తీయడం లేదు, వీధులు శుభ్రంగా లేవు", "garbage is not cleared and the streets are not cleaned"),
+    "drainage": ("కాలువలు / మురుగు నీరు సమస్య", "the drains are blocked or overflowing"),
+    "water": ("మంచినీటి సరఫరా సమస్య", "drinking water is not being supplied properly"),
+    "streetlight": ("వీధి దీపాలు వెలగడం లేదు", "the street lights are not working"),
+    "road": ("రోడ్డు పాడైంది / గుంతలు", "the road is damaged, with potholes"),
+    "animals": ("వీధి కుక్కలు / జంతువుల సమస్య", "stray dogs or animals are a danger"),
+}
+# Section 45 of the AP Panchayat Raj Act, 1994 makes these the Gram Panchayat's duty.
+PANCHAYAT_DUTIES = {"garbage", "drainage", "water", "streetlight", "road"}
+
+
+def _since(hours_ago: float | None) -> tuple:
+    if not hours_ago:
+        return "", ""
+    if hours_ago >= 24:
+        days = round(hours_ago / 24)
+        return f" ({days} రోజులుగా)", f" for {days} day{'s' if days != 1 else ''}"
+    hours = round(hours_ago)
+    return f" ({hours} గంటలుగా)", f" for {hours} hour{'s' if hours != 1 else ''}"
+
+
+def civic_complaint(kind: str | None, text: str, place: str | None, place_te: str | None,
+                    area: str = "rural", hours_ago: float | None = None) -> dict:
+    """A ready-to-send complaint for any public problem, and where it goes.
+
+    Civic problems (garbage, drains, water, street lights, roads) belong to the Gram Panchayat in
+    villages and the municipality in towns. Everything goes to AP's grievance system (PGRS)."""
+    town = area == "town"
+    if kind in CIVIC_KINDS:
+        office_te = "మున్సిపాలిటీ (వార్డు సచివాలయం)" if town else "గ్రామ పంచాయతీ (పంచాయతీ కార్యదర్శి / గ్రామ సచివాలయం)"
+        office_en = "Municipality (Ward Secretariat)" if town else "Gram Panchayat (Panchayat Secretary / Village Secretariat)"
+        problem_te, problem_en = CIVIC_KINDS[kind]
+    else:
+        office_te, office_en = "సంబంధిత ప్రభుత్వ శాఖ", "the department concerned"
+        problem_te, problem_en = "ప్రభుత్వ సేవ అందడం లేదు", "a public service problem"
+    if kind in PANCHAYAT_DUTIES and not town:
+        law_te = "ఆంధ్రప్రదేశ్ పంచాయతీ రాజ్ చట్టం 1994, సెక్షన్ 45 ప్రకారం ఇది గ్రామ పంచాయతీ విధి."
+        law_en = "Under Section 45 of the AP Panchayat Raj Act, 1994, this is a duty of the Gram Panchayat."
+    elif kind in PANCHAYAT_DUTIES:
+        law_te = "పట్టణాల్లో పారిశుద్ధ్యం, నీరు, కాలువలు, వీధి దీపాలు, రోడ్లు మున్సిపాలిటీ బాధ్యత."
+        law_en = "In towns, sanitation, water, drains, street lights and roads are the municipality's responsibility."
+    else:
+        law_te = law_en = ""
+
+    since_te, since_en = _since(hours_ago)
+    where_te = place_te or place or "మా ఊరు"
+    where_en = place or "our village"
+    words = text.strip()
+    te = (f"విషయం: {problem_te} — {where_te}\n\n"
+          f"అయ్యా/అమ్మా,\n{where_te}లో {problem_te}{since_te}. "
+          f"{law_te + ' ' if law_te else ''}దయచేసి వెంటనే చర్య తీసుకోగలరు.\n\n"
+          f"నా మాటల్లో: \"{words}\"")
+    en = (f"Subject: Complaint: {problem_en}, {where_en}\n\n"
+          f"Sir/Madam,\nIn {where_en}, {problem_en}{since_en}. "
+          f"{law_en + ' ' if law_en else ''}Please take action at the earliest.\n\n"
+          f"In my words: \"{words}\"")
+    return {
+        "kind": kind or "general",
+        "office_te": office_te, "office_en": office_en,
+        "law_te": law_te, "law_en": law_en,
+        "te": te, "en": en,
+        "call": PGRS_CALL, "web": PGRS_WEB,
+        "whatsapp": f"https://wa.me/{PGRS_WHATSAPP}?text={quote(te + chr(10) + chr(10) + en)}",
+    }

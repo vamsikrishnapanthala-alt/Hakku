@@ -99,7 +99,7 @@ async def understand(body: TextIn) -> dict:
             remote = await ai.understand(classifier.redact_secrets(text))
             place = remote.get("place")
             remote["place"] = classifier.parse_place(place) if place else local["place"]
-            for field in ("hours_ago", "affected", "complaint_number"):
+            for field in ("hours_ago", "affected", "complaint_number", "civic_type"):
                 if remote.get(field) in (None, ""):
                     remote[field] = local[field]
             remote["secret_warning"] = local["secret_warning"]
@@ -172,6 +172,22 @@ def letter(body: LetterIn) -> dict:
 @app.post("/api/nch")
 def nch(body: TextIn) -> dict:
     return letters.nch_link(classifier.redact_secrets(body.text))
+
+
+class CivicIn(BaseModel):
+    text: str
+    civic_type: Optional[str] = None
+    place: Optional[str] = None
+    place_te: Optional[str] = None
+    area: str = "rural"
+    hours_ago: Optional[float] = None
+
+
+@app.post("/api/civic")
+def civic(body: CivicIn) -> dict:
+    """Any other public problem: who is responsible, the complaint, and where to send it (PGRS)."""
+    return letters.civic_complaint(body.civic_type, classifier.redact_secrets(body.text), body.place,
+                                   body.place_te, body.area, body.hours_ago)
 
 
 # ---------------------------------------------------------------- optional cloud features

@@ -143,9 +143,12 @@ async def voice_check() -> str:
 # ---------------------------------------------------------------- Anthropic
 UNDERSTAND_PROMPT = """You turn a spoken complaint from a rural Andhra Pradesh resident into JSON.
 The text may mix Telugu script, romanised Telugu and English. Return ONLY a JSON object with:
-"route": "electricity" | "consumer" | "fraud" | "unknown"
-  electricity = a power problem with APSPDCL; consumer = a problem with a private company, shop or service centre;
-  fraud = money lost to a scam call, link, UPI or OTP trick.
+"route": "electricity" | "consumer" | "fraud" | "civic" | "general" | "unknown"
+  electricity = a power problem with APSPDCL (not street lights); consumer = a problem with a private company, shop or service centre;
+  fraud = money lost to a scam call, link, UPI or OTP trick; civic = a village or town problem such as garbage,
+  drains, drinking water, street lights, roads or stray animals; general = any other complaint about a public service;
+  unknown = not a complaint, or too unclear.
+"civic_type": for civic only, one of "garbage", "drainage", "water", "streetlight", "road", "animals"; otherwise null.
 "problem_type": for electricity only, one of "fuse_off", "line_breakdown", "transformer_failure",
   "scheduled_outage", "voltage", "meter", "bill", "no_supply" (no power but cause unclear); otherwise null.
 "place": the village or town named, in English letters, or null.

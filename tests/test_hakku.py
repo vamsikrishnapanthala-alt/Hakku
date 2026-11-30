@@ -126,3 +126,27 @@ def test_provider_error_message_is_kept():
         ai._check(res, "Sarvam speech-to-text")
     assert str(caught.value) == "Sarvam speech-to-text answered 400: Invalid file type"
     assert caught.value.response.status_code == 400
+
+
+def test_any_public_problem_gets_routed():
+    from app import classifier
+
+    assert classifier.understand("మా వీధిలో చెత్త తీయడం లేదు")["civic_type"] == "garbage"
+    assert classifier.understand("street lights not working for a week")["route"] == "civic"   # not APSPDCL
+    assert classifier.understand("maa ooru lo current ledu")["route"] == "electricity"
+    assert classifier.understand("ration card ki apply chesanu, inka raaledu")["route"] == "general"
+    assert classifier.understand("pension raavadam ledu, rendu nelalu")["route"] == "general"
+    assert classifier.understand("hello")["route"] == "unknown"
+
+
+def test_civic_complaint_names_the_office_and_where_to_send():
+    from app import letters
+
+    village = letters.civic_complaint("garbage", "chetta theeyadam ledu", "Yerpedu", "ఏర్పేడు", "rural", 72)
+    assert "Gram Panchayat" in village["office_en"] and "Section 45" in village["law_en"]
+    assert "for 3 days" in village["en"] and "ఏర్పేడు" in village["te"]
+    assert village["call"] == "1100" and village["whatsapp"].startswith("https://wa.me/919552300009?text=")
+    town = letters.civic_complaint("drainage", "drains overflowing", "Tirupati", "తిరుపతి", "town")
+    assert "Municipality" in town["office_en"] and "Section 45" not in town["law_en"]
+    other = letters.civic_complaint(None, "pension raavadam ledu", None, None)
+    assert other["kind"] == "general" and other["law_en"] == ""

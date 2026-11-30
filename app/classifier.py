@@ -94,6 +94,31 @@ CONSUMER = [
     "సర్వీస్ సెంటర్", "షోరూమ్", "షాప్", "డీలర్", "కంపెనీ", "వారంటీ", "గ్యారంటీ", "రీఫండ్",
     "రిపేర్", "ఆర్డర్", "డెలివరీ", "బైక్", "కారు", "మొబైల్", "ఫోన్",
 ]
+# Civic problems that are the village panchayat's or municipality's job.
+CIVIC = {
+    "streetlight": ["street light*", "streetlight*", "street lamp*", "veedhi light*", "veedi light*",
+                    "వీధి లైట్", "వీధి దీప", "స్ట్రీట్ లైట్", "స్ట్రీట్లైట్"],
+    "garbage": ["garbage", "waste", "trash", "dustbin*", "dump*", "clean*", "dirty", "sanitation", "sweep*",
+                "chetta*", "cheththa*", "chettha*", "chetha*", "subhram*", "shubhram*",
+                "చెత్త", "శుభ్ర", "మురికి", "ఊడ్చ", "పారిశుద్ధ్య", "పారిశుధ్య"],
+    "drainage": ["drain*", "sewage", "sewer*", "gutter*", "overflow*", "stagnant", "mosquito*",
+                 "kaluva*", "kaaluva*", "murugu*", "domalu", "dhomalu",
+                 "కాలువ", "డ్రైనేజ", "మురుగు", "దోమ"],
+    "water": ["drinking water", "tap water", "water supply", "water ledu", "water raa*", "neellu*", "neeru", "neeti",
+              "manchineellu", "kulaayi", "kulai", "pipeline", "borewell*",
+              "నీళ్ళు", "నీళ్లు", "నీరు", "నీటి", "మంచినీ", "కుళాయి", "కొళాయి", "పైప్ లైన్", "బోరు"],
+    "road": ["road*", "pothole*", "gunta*", "guntalu", "రోడ్డు", "రోడ్", "రహదారి", "గుంత"],
+    "animals": ["dog*", "kukka*", "monkey*", "kothulu", "కుక్క", "కోతు"],
+}
+
+# Signs that a sentence is a complaint at all ("not given", "not working", "problem", "bribe").
+COMPLAINT_CUES = [
+    "ledu", "levu", "raaledu", "raledu", "kaledu", "kaaledu", "ivvaledu", "cheyyaledu", "cheyyadam ledu",
+    "problem*", "issue*", "complain*", "not", "no", "never", "broken", "damage*", "delay*", "pending",
+    "bribe*", "lancham", "samasya", "ibbandi",
+    "లేదు", "లేవు", "రాలేదు", "కాలేదు", "ఇవ్వలేదు", "చేయలేదు", "సమస్య", "ఇబ్బంది", "ఫిర్యాదు", "లంచం", "పాడై", "ఆలస్యం",
+]
+
 SECRET_WORDS = ["otp", "pin", "password", "cvv", "ఓటీపీ", "పిన్", "పాస్వర్డ్", "పాస్ వర్డ్"]
 HOUSE = ["house", "home", "only mine", "only my", "illu", "intlo", "inti*", "maatrame", "ఇల్లు", "ఇంట్లో", "ఇంటికి", "మాత్రమే"]
 STREET = [
@@ -243,7 +268,8 @@ def parse_place(text: str) -> dict | None:
     if not words:
         return None
     name = " ".join(words[:3])
-    return {"name": name.title() if not _is_telugu(name) else name, "name_te": name, "area": None}
+    nice = name.title() if not _is_telugu(name) else name
+    return {"name": nice, "name_te": nice, "area": None}
 
 
 def has_secret(text: str) -> bool:
@@ -275,12 +301,22 @@ def understand(text: str) -> dict:
         electric_score += len(hits["line"]) + len(hits["bill"])
     consumer_score = len(hits["consumer"])
 
+    civic_hits = {kind: find(t, words) for kind, words in CIVIC.items()}
+    civic_type = next((kind for kind, found in civic_hits.items() if found), None)
+    outage = any(hits[k] for k in ("no_supply", "transformer", "fuse", "meter", "voltage"))
+    if civic_type == "streetlight" and not outage:
+        electric_score = 0          # a street light is the panchayat's or municipality's job, not APSPDCL's
+
     if hits["fraud"] and (hits["money"] or strong_fraud):
         route = "fraud"
     elif electric_score and electric_score >= consumer_score:
         route = "electricity"
     elif consumer_score:
         route = "consumer"
+    elif civic_type:
+        route = "civic"
+    elif len(t.split()) >= 3 and find(t, COMPLAINT_CUES):
+        route = "general"           # any other complaint: the state grievance system takes it
     else:
         route = "unknown"
 
@@ -312,6 +348,7 @@ def understand(text: str) -> dict:
     return {
         "route": route,
         "problem_type": problem,
+        "civic_type": civic_type if route == "civic" else None,
         "place": place,
         "hours_ago": hours_ago,
         "affected": scope,

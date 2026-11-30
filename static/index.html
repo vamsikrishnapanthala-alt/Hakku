@@ -12,14 +12,10 @@
   <header class="top">
     <div class="brand">
       <span class="logo" aria-hidden="true">హ</span>
-      <div>
-        <h1>హక్కు <small>Hakku</small></h1>
-        <p>మీ హక్కు, మీ భాషలో · Your right, in your language</p>
-      </div>
+      <h1>హక్కు <small>Hakku</small></h1>
     </div>
-    <div class="status">
-      <span class="chip" id="chip-voice">…</span>
-      <span class="chip" id="chip-brain">…</span>
+    <div class="top-actions">
+      <button class="new-btn" id="new-complaint" title="Start a new complaint">＋ కొత్త ఫిర్యాదు <small>New</small></button>
       <button class="icon" id="speaker" title="Voice replies on/off" aria-label="Voice replies on or off">🔊</button>
     </div>
   </header>
@@ -29,14 +25,14 @@
     <section id="choices" class="choices" hidden></section>
     <section id="cards" class="cards"></section>
 
-    <section class="panel" id="cases-panel">
+    <section class="panel" id="cases-panel" hidden>
       <div class="panel-head">
         <h2>నా ఫిర్యాదులు <small>My complaints</small></h2>
-        <div class="demo">
-          <span id="clock-label" title="Demo clock">⏱ +0 h</span>
-          <button data-ff="12">+12 h</button>
+        <div class="demo" title="Demo clock: move time forward to see a missed deadline">
+          <span id="clock-label">⏱ +0 h</span>
+          <button data-ff="12" class="more">+12 h</button>
           <button data-ff="48">+2 days</button>
-          <button data-ff="720">+30 days</button>
+          <button data-ff="720" class="more">+30 days</button>
           <button data-ff="0">Reset</button>
         </div>
       </div>
@@ -47,28 +43,28 @@
   <footer class="dock">
     <div class="demo-chips" id="demo-chips" aria-label="Try an example">
       <button data-demo="మా ఊరి ట్రాన్స్‌ఫార్మర్ కాలిపోయింది, రెండు రోజులైంది">⚡ ట్రాన్స్‌ఫార్మర్</button>
-      <button data-demo="Current poyindi">💡 Current poyindi</button>
+      <button data-demo="మా వీధిలో వారం రోజులుగా చెత్త తీయడం లేదు">🗑 చెత్త</button>
       <button data-demo="KTM service centre lo bike repair ki 50,000 kattanu, problem fix kaaledu">🏍 Bike repair</button>
       <button data-demo="Evaro call chesi KYC ani OTP adigaru, account nundi 20,000 rupees debit ayyayi">🚨 Fraud call</button>
     </div>
     <div class="controls">
-      <select id="lang" aria-label="Speech language">
+      <button class="icon kbd" id="kbd" type="button" title="Type instead" aria-label="Type instead">⌨️</button>
+      <button id="mic" class="mic" aria-label="Tap to speak">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z"/></svg>
+        <span id="mic-label">నొక్కి మాట్లాడండి<br><small>Tap to speak</small></span>
+      </button>
+      <select id="lang" aria-label="Speech language" hidden>
         <option value="te-IN">తెలుగు</option>
         <option value="unknown">Auto</option>
         <option value="en-IN">English</option>
       </select>
-      <button id="mic" class="mic" aria-label="Hold to speak">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z"/></svg>
-        <span id="mic-label">నొక్కి పట్టుకుని మాట్లాడండి<br><small>Hold to speak</small></span>
-      </button>
-      <div class="level" aria-hidden="true"><div id="level"></div></div>
     </div>
-    <form id="typeform" class="typeform" autocomplete="off">
-      <input id="typed" placeholder="లేదా ఇక్కడ టైప్ చేయండి · or type here" aria-label="Type your complaint">
+    <div class="level" aria-hidden="true"><div id="level"></div></div>
+    <form id="typeform" class="typeform" autocomplete="off" hidden>
+      <input id="typed" placeholder="ఇక్కడ టైప్ చేయండి · type here" aria-label="Type your complaint">
       <button type="submit">పంపు</button>
     </form>
-    <p class="fine">🔒 Hakku ఎప్పుడూ OTP, PIN, పాస్‌వర్డ్ అడగదు · never asks for OTP, PIN or password.
-      Rules: <a href="https://aperc.gov.in/admin/upload/ConsolidatedRegulationNo7of2004.pdf" target="_blank" rel="noopener">APERC Reg. 7/2004 (to 2025)</a>, prototype — verify before real use.</p>
+    <p class="fine">🔒 OTP, PIN ఎప్పుడూ అడగదు · never asks for OTP or PIN · prototype, verify before real use<span id="keys-status"></span></p>
   </footer>
 
   <input type="file" id="bill-input" accept="image/*" capture="environment" hidden>
