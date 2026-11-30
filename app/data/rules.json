@@ -1,0 +1,112 @@
+{
+  "source": "APERC (Licensees' Standards of Performance) Regulation No. 7 of 2004, consolidated up to the Sixth Amendment (Regulation No. 7 of 2025)",
+  "source_url": "https://aperc.gov.in/admin/upload/ConsolidatedRegulationNo7of2004.pdf",
+  "verify_note": "Values were read from the consolidated PDF. Check every row against the official gazette before real use.",
+  "claim_window_days": 30,
+  "payment_window_days": 90,
+  "claim_to_en": "the senior officer designated by APSPDCL at its headquarters",
+  "claim_to_te": "APSPDCL ప్రధాన కార్యాలయంలో నియమించిన సీనియర్ అధికారి",
+  "escalation": [
+    {"en": "Consumer Grievance Redressal Forum (CGRF), APSPDCL", "te": "వినియోగదారుల ఫిర్యాదుల పరిష్కార వేదిక (CGRF)"},
+    {"en": "Vidyut Ombudsman, APERC", "te": "విద్యుత్ అంబుడ్స్‌మన్"}
+  ],
+  "rules": [
+    {
+      "id": "fuse_off",
+      "name_en": "Fuse-off (fuse blown or MCB tripped)",
+      "name_te": "ఫ్యూజ్ పోవడం",
+      "clause": "Schedule I, 1.1",
+      "schedule_ii": "Item I",
+      "limit": {
+        "town": {"value": 4, "unit": "working_hours"},
+        "rural": {"value": 12, "unit": "working_hours"}
+      },
+      "compensation": {"single": 100, "each": 50, "per_day": false},
+      "mode": "automatic"
+    },
+    {
+      "id": "line_breakdown",
+      "name_en": "Overhead line or cable breakdown",
+      "name_te": "లైన్ తెగిపోవడం",
+      "clause": "Schedule I, 1.2",
+      "schedule_ii": "Item II",
+      "limit": {
+        "town": {"value": 6, "unit": "hours"},
+        "rural": {"value": 24, "unit": "hours"}
+      },
+      "compensation": {"single": 100, "each": 50, "per_day": false},
+      "mode": "claim"
+    },
+    {
+      "id": "transformer_failure",
+      "name_en": "Distribution transformer failure",
+      "name_te": "ట్రాన్స్‌ఫార్మర్ కాలిపోవడం",
+      "clause": "Schedule I, 1.4",
+      "schedule_ii": "Item IV",
+      "limit": {
+        "town": {"value": 24, "unit": "hours"},
+        "rural": {"value": 48, "unit": "hours"}
+      },
+      "compensation": {"single": 200, "each": 100, "per_day": false},
+      "mode": "claim"
+    },
+    {
+      "id": "scheduled_outage",
+      "name_en": "Scheduled outage longer than 12 hours",
+      "name_te": "12 గంటలకు మించిన ముందస్తు కరెంట్ కోత",
+      "clause": "Schedule I, 1.5",
+      "schedule_ii": "Item V",
+      "note_en": "Notice at least 24 hours ahead, at most 12 hours a day, supply back by 6 pm.",
+      "note_te": "24 గంటల ముందు నోటీసు, రోజుకు 12 గంటలకు మించకూడదు, సాయంత్రం 6 లోపు కరెంట్ రావాలి.",
+      "limit": {
+        "town": {"value": 12, "unit": "hours"},
+        "rural": {"value": 12, "unit": "hours"}
+      },
+      "compensation": {"single": 200, "each": 100, "per_day": false},
+      "mode": "claim"
+    },
+    {
+      "id": "voltage",
+      "name_en": "Voltage problem (no network upgrade needed)",
+      "name_te": "వోల్టేజ్ సమస్య",
+      "clause": "Schedule I, 2.1",
+      "schedule_ii": "Item VI",
+      "limit": {
+        "town": {"value": 10, "unit": "days"},
+        "rural": {"value": 10, "unit": "days"}
+      },
+      "compensation": {"single": 100, "each": 50, "per_day": true},
+      "mode": "claim"
+    },
+    {
+      "id": "meter",
+      "name_en": "Faulty meter (slow, fast or stuck)",
+      "name_te": "మీటర్ సమస్య",
+      "clause": "Schedule I, 3.1",
+      "schedule_ii": "Item VII",
+      "note_en": "Inspection first, then replacement within 15 more days.",
+      "note_te": "ముందు తనిఖీ, తర్వాత 15 రోజుల్లో మీటర్ మార్చాలి.",
+      "limit": {
+        "town": {"value": 7, "unit": "working_days", "plus_days": 15},
+        "rural": {"value": 15, "unit": "working_days", "plus_days": 15}
+      },
+      "compensation": {"single": 100, "each": null, "per_day": true},
+      "mode": "claim"
+    },
+    {
+      "id": "bill",
+      "name_en": "Billing complaint",
+      "name_te": "బిల్లు సమస్య",
+      "clause": "Schedule I, 6.1",
+      "schedule_ii": "Item XI",
+      "note_en": "7 working days if more information is needed.",
+      "note_te": "మరింత సమాచారం కావాలంటే 7 పని దినాలు.",
+      "limit": {
+        "town": {"value": 24, "unit": "working_hours"},
+        "rural": {"value": 24, "unit": "working_hours"}
+      },
+      "compensation": {"single": 50, "each": null, "per_day": true},
+      "mode": "claim"
+    }
+  ]
+}
