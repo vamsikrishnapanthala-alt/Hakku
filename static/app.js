@@ -33,7 +33,7 @@ const spaced = (digits) => String(digits).split('').join(' ');
 
 // ------------------------------------------------------------------ what Hakku says
 const T = {
-  greet: { te: 'నమస్కారం! మీ ఫిర్యాదు ఏంటి? మైక్ నొక్కి చెప్పండి.', en: 'Hello! What is your complaint? Tap the mic and tell me.' },
+  greet: { te: 'నమస్కారం! మీ సమస్య ఏంటి? చట్టం ప్రకారం మీ హక్కు ఏంటో చెబుతాను.', en: 'Hello! What is your problem? I will tell you your right under the law.' },
   unclear: { te: 'సరిగా వినిపించలేదు. ఫోన్ దగ్గరగా పెట్టుకుని మళ్ళీ చెప్పండి.', en: "I couldn't hear that clearly. Hold the phone closer and say it again." },
   pictures: { te: 'ఈ బొమ్మల్లో మీ సమస్య ఏదో నొక్కండి.', en: 'Tap the picture that shows your problem.' },
   unknownTopic: { te: 'మీ ఫిర్యాదు కొంచెం వివరంగా చెప్పండి: ఏం జరిగింది, ఎక్కడ?', en: 'Please tell me a little more: what happened, and where?' },
@@ -45,12 +45,14 @@ const T = {
   call1912: { te: 'సరే. 1912 కి కాల్ చేసి ఫిర్యాదు నమోదు చేయండి. గడువు ఇప్పటి నుండి లెక్కిస్తాను.', en: 'OK. Call 1912 to register the complaint. I will count the deadline from now.' },
   restart: { te: 'సరే, మళ్ళీ మొదటి నుండి చెప్పండి.', en: "OK, let's start again. Tell me what happened." },
   askService: { te: 'క్లెయిమ్ లేఖ కోసం మీ కరెంట్ సర్వీస్ నంబర్ ఒక్కో అంకె చెప్పండి (బిల్లు మీద ఉంటుంది).', en: 'For the claim letter, say your electricity service number digit by digit (it is on your bill).' },
-  civic: (r) => ({ te: `ఇది ${r.office_te} బాధ్యత. మీ ఫిర్యాదు సిద్ధంగా ఉంది. 1100 కి కాల్ చేయండి, లేదా WhatsApp లో పంపండి.`, en: `This is the job of the ${r.office_en}. Your complaint is ready. Call 1100, or send it on WhatsApp.` }),
+  civic: (r) => (r.law_te
+    ? { te: `మీ హక్కు: ఇది ${r.office_te} విధి. మీ ఫిర్యాదు సిద్ధంగా ఉంది. 1100 కి కాల్ చేయండి, లేదా WhatsApp లో పంపండి.`, en: `Your right: this is the duty of the ${r.office_en}. Your complaint is ready. Call 1100, or send it on WhatsApp.` }
+    : { te: `ఇది ${r.office_te} పని. మీ ఫిర్యాదు సిద్ధంగా ఉంది. 1100 కి కాల్ చేయండి, లేదా WhatsApp లో పంపండి.`, en: `This is for ${r.office_en}. Your complaint is ready. Call 1100, or send it on WhatsApp.` }),
   watching: { te: 'గడువు నేను గమనిస్తాను. సరిచేస్తే "సరిచేశారు" నొక్కండి. ఇంకో ఫిర్యాదు ఉంటే చెప్పండి.', en: 'I will watch the deadline. Tap "Fixed" when it is fixed. Tell me if you have another complaint.' },
   claimReady: { te: 'మీ క్లెయిమ్ సిద్ధంగా ఉంది. ప్రింట్ చేయండి లేదా WhatsApp లో పంపండి. 30 రోజుల్లోపు పంపాలి.', en: 'Your claim is ready. Print it or share it on WhatsApp. It must be sent within 30 days.' },
   claimLater: { te: 'సరే. క్లెయిమ్ కావాలంటే "క్లెయిమ్ లేఖ" బటన్ నొక్కండి. 30 రోజుల గడువు గుర్తుంచుకోండి.', en: 'OK. When you want it, tap "Claim letter". Remember the 30-day limit.' },
   fixed: { te: 'సమస్య పరిష్కారమైంది. మంచిది!', en: 'Problem fixed. Good!' },
-  consumer: { te: 'ఇది కరెంట్ సమస్య కాదు. కంపెనీ మీద ఫిర్యాదు జాతీయ వినియోగదారుల హెల్ప్‌లైన్ 1915 కి వెళ్తుంది. WhatsApp లో మీ ఫిర్యాదు సిద్ధంగా ఉంది.', en: "This isn't a power problem. Complaints about a company go to the National Consumer Helpline, 1915. Your complaint is ready on WhatsApp." },
+  consumer: { te: 'మీ హక్కు: వినియోగదారుల రక్షణ చట్టం 2019 ప్రకారం పరిష్కారం కోరే హక్కు మీకు ఉంది. కంపెనీ మీద ఫిర్యాదు జాతీయ వినియోగదారుల హెల్ప్‌లైన్ 1915 కి వెళ్తుంది. WhatsApp లో మీ ఫిర్యాదు సిద్ధంగా ఉంది.', en: 'Your right: under the Consumer Protection Act, 2019 you can seek redressal. Complaints about a company go to the National Consumer Helpline, 1915. Your complaint is ready on WhatsApp.' },
   fraud: { te: 'ఇది మోసం. వెంటనే 1930 కి కాల్ చేయండి, మీ బ్యాంక్‌కి కూడా చెప్పండి. OTP, PIN ఎవరికీ చెప్పకండి.', en: 'This is fraud. Call 1930 right now and tell your bank. Never share your OTP or PIN.' },
   secret: { te: 'నేను OTP, PIN, పాస్‌వర్డ్ ఎప్పుడూ అడగను. అవి ఎవరికీ చెప్పకండి.', en: 'I never ask for an OTP, PIN or password. Do not share them with anyone.' },
   noMic: { te: 'ఈ పేజీలో మైక్ పని చేయదు. దయచేసి టైప్ చేయండి.', en: "The microphone isn't available on this page (it needs https or localhost). Please type instead." },
@@ -66,10 +68,10 @@ const T = {
     const areaTe = a.area === 'rural' ? 'గ్రామాల్లో' : 'పట్టణాల్లో';
     const perDayTe = a.per_day ? ' రోజుకు' : '';
     const perDayEn = a.per_day ? ' per day of delay' : '';
-    const te = `నియమం ${r.clause} ప్రకారం, ${areaTe} ఈ సమస్యను ${a.limit_text.te} లోపు సరిచేయాలి. ` + (a.mode === 'automatic'
+    const te = `మీ హక్కు: నియమం ${r.clause} ప్రకారం, ${areaTe} ఈ సమస్యను ${a.limit_text.te} లోపు సరిచేయాలి. ` + (a.mode === 'automatic'
       ? `లేకపోతే ₹${a.rate}${perDayTe} మీ బిల్లులో ఆటోమేటిక్‌గా రావాలి.`
       : `లేకపోతే మీకు ₹${a.rate}${perDayTe} పరిహారం రావాలి. దానికి 30 రోజుల్లోపు క్లెయిమ్ చేయాలి. గడువు నేను గమనిస్తాను.`);
-    const en = `Rule ${r.clause}: in ${a.area === 'rural' ? 'rural areas' : 'towns'} this must be fixed within ${a.limit_text.en}. ` + (a.mode === 'automatic'
+    const en = `Your right: under rule ${r.clause}, in ${a.area === 'rural' ? 'rural areas' : 'towns'} this must be fixed within ${a.limit_text.en}. ` + (a.mode === 'automatic'
       ? `If not, ₹${a.rate}${perDayEn} should come automatically in your bill.`
       : `If not, you are owed ₹${a.rate}${perDayEn}, but you must claim it within 30 days. I will watch the deadline.`);
     return { te, en };
@@ -481,6 +483,8 @@ function card(cls, html) {
 async function showConsumerCard(text) {
   const r = await api('/api/nch', { text });
   card('consumer', `
+    <h3>⚖ మీ హక్కు <small>Your right</small></h3>
+    <p class="law">వినియోగదారుల రక్షణ చట్టం, 2019: పరిష్కారం కోరే హక్కు.<br><span class="meta">Consumer Protection Act, 2019: the right to seek redressal.</span></p>
     <h3>జాతీయ వినియోగదారుల హెల్ప్‌లైన్ <small>National Consumer Helpline · 1915</small></h3>
     <p>కంపెనీ, షాప్, సర్వీస్ సెంటర్ మీద ఫిర్యాదు ఇక్కడికి వెళ్తుంది. <span class="meta">Complaints about a company, shop or service centre go here first.</span></p>
     <div class="actions">
@@ -525,9 +529,9 @@ async function showCivicCard() {
   state.draft = null; state.expect = 'describe';
   const r = await api('/api/civic', { text: d.text, civic_type: d.civic_type, place: d.place, place_te: d.place_te, area: d.area, hours_ago: d.hours_ago });
   const el = card('civic', `
-    <h3>📝 మీ ఫిర్యాదు <small>Your complaint</small></h3>
+    ${r.law_te ? `<h3>⚖ మీ హక్కు <small>Your right</small></h3><p class="law">${r.law_te}<br><span class="meta">${r.law_en}</span></p>` : ''}
     <p>బాధ్యత: <b>${r.office_te}</b> <span class="meta">· Responsible: ${r.office_en}</span></p>
-    ${r.law_te ? `<p class="law">⚖ ${r.law_te}<br><span class="meta">${r.law_en}</span></p>` : ''}
+    <h3>📝 మీ ఫిర్యాదు <small>Your complaint, ready to send</small></h3>
     <pre></pre>
     <div class="actions">
       <a class="primary" href="${r.whatsapp}" target="_blank" rel="noopener">WhatsApp లో పంపండి · Send on WhatsApp</a>

@@ -2,7 +2,7 @@
 
 **India Runs on Voice · Theme: Public infrastructure and civic services**
 
-Hakku is a Telugu voice agent that turns an electricity complaint into a compensation claim.
+Hakku's purpose is that every citizen of India knows the powers the law already gives them, and can use them without a law degree. People say their problem in their own language, starting with Telugu. Hakku tells them their right (the law, whose duty it is, the deadline) and then helps them use it. Electricity is the first worked example: there, Hakku turns a complaint into a compensation claim.
 
 In Andhra Pradesh, the regulator (APERC) sets deadlines for fixing power faults. It also makes the power company pay compensation when a deadline is missed. Take a failed transformer in a village: it must be replaced within 48 hours, or every affected household is owed ₹100. Most of that money is only paid if the consumer claims it within 30 days, and almost nobody does: APSPDCL's automatic compensation for January–March 2026 came to about ₹2 lakh across the whole company.
 
