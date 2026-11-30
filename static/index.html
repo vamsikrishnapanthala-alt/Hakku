@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="te">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f5132">
+  <title>హక్కు · Hakku — your right, in your language</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%230f5132'/%3E%3Ctext x='32' y='43' font-size='30' text-anchor='middle' fill='white'%3E%E0%B0%B9%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">హ</span>
+      <div>
+        <h1>హక్కు <small>Hakku</small></h1>
+        <p>మీ హక్కు, మీ భాషలో · Your right, in your language</p>
+      </div>
+    </div>
+    <div class="status">
+      <span class="chip" id="chip-voice">…</span>
+      <span class="chip" id="chip-brain">…</span>
+      <button class="icon" id="speaker" title="Voice replies on/off" aria-label="Voice replies on or off">🔊</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="chat" class="chat" aria-live="polite"></section>
+    <section id="choices" class="choices" hidden></section>
+    <section id="cards" class="cards"></section>
+
+    <section class="panel" id="cases-panel">
+      <div class="panel-head">
+        <h2>నా ఫిర్యాదులు <small>My complaints</small></h2>
+        <div class="demo">
+          <span id="clock-label" title="Demo clock">⏱ +0 h</span>
+          <button data-ff="12">+12 h</button>
+          <button data-ff="48">+2 days</button>
+          <button data-ff="720">+30 days</button>
+          <button data-ff="0">Reset</button>
+        </div>
+      </div>
+      <div id="cases"></div>
+    </section>
+  </main>
+
+  <footer class="dock">
+    <div class="demo-chips" id="demo-chips" aria-label="Try an example">
+      <button data-demo="మా ఊరి ట్రాన్స్‌ఫార్మర్ కాలిపోయింది, రెండు రోజులైంది">⚡ ట్రాన్స్‌ఫార్మర్</button>
+      <button data-demo="Current poyindi">💡 Current poyindi</button>
+      <button data-demo="KTM service centre lo bike repair ki 50,000 kattanu, problem fix kaaledu">🏍 Bike repair</button>
+      <button data-demo="Evaro call chesi KYC ani OTP adigaru, account nundi 20,000 rupees debit ayyayi">🚨 Fraud call</button>
+    </div>
+    <div class="controls">
+      <select id="lang" aria-label="Speech language">
+        <option value="te-IN">తెలుగు</option>
+        <option value="unknown">Auto</option>
+        <option value="en-IN">English</option>
+      </select>
+      <button id="mic" class="mic" aria-label="Hold to speak">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z"/></svg>
+        <span id="mic-label">నొక్కి పట్టుకుని మాట్లాడండి<br><small>Hold to speak</small></span>
+      </button>
+      <div class="level" aria-hidden="true"><div id="level"></div></div>
+    </div>
+    <form id="typeform" class="typeform" autocomplete="off">
+      <input id="typed" placeholder="లేదా ఇక్కడ టైప్ చేయండి · or type here" aria-label="Type your complaint">
+      <button type="submit">పంపు</button>
+    </form>
+    <p class="fine">🔒 Hakku ఎప్పుడూ OTP, PIN, పాస్‌వర్డ్ అడగదు · never asks for OTP, PIN or password.
+      Rules: <a href="https://aperc.gov.in/admin/upload/ConsolidatedRegulationNo7of2004.pdf" target="_blank" rel="noopener">APERC Reg. 7/2004 (to 2025)</a>, prototype — verify before real use.</p>
+  </footer>
+
+  <input type="file" id="bill-input" accept="image/*" capture="environment" hidden>
+
+  <dialog id="letter">
+    <form method="dialog" class="letter-head">
+      <h2 id="letter-title">క్లెయిమ్ లేఖ · Claim letter</h2>
+      <button class="icon" aria-label="Close">✕</button>
+    </form>
+    <div class="letter-fields">
+      <label>పేరు · Name <input id="l-name"></label>
+      <label>ఫోన్ · Phone <input id="l-phone" inputmode="tel"></label>
+    </div>
+    <pre id="letter-en"></pre>
+    <pre id="letter-te"></pre>
+    <div class="letter-actions">
+      <button id="l-print">🖨 Print / Save PDF</button>
+      <a id="l-whatsapp" target="_blank" rel="noopener">WhatsApp</a>
+      <button id="l-copy">Copy</button>
+    </div>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

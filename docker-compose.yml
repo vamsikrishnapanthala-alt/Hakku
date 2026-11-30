@@ -1,0 +1,18 @@
+services:
+  hakku:
+    build: .
+    image: hakku:latest
+    ports:
+      - "3000:3000"
+    # Every key is optional. Without them the app runs on browser speech and
+    # its built-in Telugu/English engine. Put real keys in a .env file next to
+    # this file (see .env.example); docker compose reads it automatically.
+    environment:
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
+      SARVAM_STT_MODEL: ${SARVAM_STT_MODEL:-saaras:v4}
+      SARVAM_STT_MODE: ${SARVAM_STT_MODE:-codemix}
+      SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-bulbul:v3}
+      SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-ishita}
+    restart: unless-stopped

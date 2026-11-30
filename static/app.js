@@ -1,0 +1,779 @@
+'use strict';
+/* Hakku client: voice in, the conversation, the deadline clock and the paperwork. */
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const store = {
+  get(key, fallback) {
+    try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); } catch { return fallback; }
+  },
+  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } },
+};
+
+const state = {
+  keys: { sarvam: false, anthropic: false },
+  rulesById: {},
+  expect: 'describe',
+  draft: null,
+  failures: 0,
+  cases: store.get('hakku.cases', []),
+  offsetMs: store.get('hakku.offset', 0),
+  speakerOn: store.get('hakku.speaker', true),
+  pendingClaimId: null,
+  serviceCaseId: null,
+  letterCase: null,
+  letterKind: 'claim',
+  speakChain: Promise.resolve(),
+  recording: false,
+};
+const now = () => new Date(Date.now() + state.offsetMs);
+const iso = (d = now()) => d.toISOString();
+const spaced = (digits) => String(digits).split('').join(' ');
+
+// ------------------------------------------------------------------ what Hakku says
+const T = {
+  greet: { te: 'నమస్కారం! ఏమైందో చెప్పండి. కరెంట్ సమస్య అయితే మీ హక్కులు చెబుతాను.', en: 'Hello! Tell me what happened. If it is a power problem, I will tell you your rights.' },
+  unclear: { te: 'సరిగా వినిపించలేదు. ఫోన్ దగ్గరగా పెట్టుకుని మళ్ళీ చెప్పండి.', en: "I couldn't hear that clearly. Hold the phone closer and say it again." },
+  pictures: { te: 'ఈ బొమ్మల్లో మీ సమస్య ఏదో నొక్కండి.', en: 'Tap the picture that shows your problem.' },
+  unknownTopic: { te: 'క్షమించండి, ఈ సమస్యకు ఇంకా సహాయం చేయలేను. కరెంట్, కంపెనీ, మోసం సమస్యలకు సహాయం చేస్తాను. మళ్ళీ చెప్పండి.', en: "Sorry, I can't help with this yet. I help with power problems, problems with a company, and fraud. Please say it again." },
+  askScope: { te: 'కరెంట్ మీ ఇంట్లో మాత్రమే పోయిందా, లేక వీధి మొత్తం పోయిందా?', en: 'Is the power off only in your house, or in the whole street?' },
+  askStreetKind: { te: 'ట్రాన్స్‌ఫార్మర్ కాలిపోయిందా, లేక లైన్ తెగిపోయిందా?', en: 'Did the transformer burn out, or did a line break?' },
+  askPlace: { te: 'మీ ఊరి పేరు చెప్పండి.', en: 'What is the name of your village?' },
+  askSince: { te: 'ఈ సమస్య ఎప్పటి నుండి ఉంది?', en: 'Since when has this been happening?' },
+  askComplaint: { te: '1912 కి ఫిర్యాదు చేశారా? చేస్తే ఫిర్యాదు నంబర్ చెప్పండి. లేకపోతే "లేదు" అనండి.', en: 'Did you complain to 1912? If yes, tell me the complaint number. If not, say "no".' },
+  call1912: { te: 'ముందు 1912 కి కాల్ చేసి ఫిర్యాదు చేయండి. వారు ఇచ్చే నంబర్ నాకు చెప్పండి.', en: 'First call 1912 and register the complaint. Then tell me the number they give you.' },
+  restart: { te: 'సరే, మళ్ళీ మొదటి నుండి చెప్పండి.', en: "OK, let's start again. Tell me what happened." },
+  askService: { te: 'క్లెయిమ్ కోసం మీ కరెంట్ బిల్లు ఫోటో తీయండి, లేదా సర్వీస్ నంబర్ ఒక్కో అంకె చెప్పండి.', en: 'For the claim, take a photo of your electricity bill, or say the service number digit by digit.' },
+  claimReady: { te: 'మీ క్లెయిమ్ సిద్ధంగా ఉంది. ప్రింట్ చేయండి లేదా WhatsApp లో పంపండి. 30 రోజుల్లోపు పంపాలి.', en: 'Your claim is ready. Print it or share it on WhatsApp. It must be sent within 30 days.' },
+  claimLater: { te: 'సరే. క్లెయిమ్ కావాలంటే "క్లెయిమ్ లేఖ" బటన్ నొక్కండి. 30 రోజుల గడువు గుర్తుంచుకోండి.', en: 'OK. When you want it, tap "Claim letter". Remember the 30-day limit.' },
+  fixed: { te: 'సమస్య పరిష్కారమైంది. మంచిది!', en: 'Problem fixed. Good!' },
+  consumer: { te: 'ఇది కరెంట్ సమస్య కాదు. కంపెనీ మీద ఫిర్యాదు జాతీయ వినియోగదారుల హెల్ప్‌లైన్ 1915 కి వెళ్తుంది. WhatsApp లో మీ ఫిర్యాదు సిద్ధంగా ఉంది.', en: "This isn't a power problem. Complaints about a company go to the National Consumer Helpline, 1915. Your complaint is ready on WhatsApp." },
+  fraud: { te: 'ఇది మోసం. వెంటనే 1930 కి కాల్ చేయండి, మీ బ్యాంక్‌కి కూడా చెప్పండి. OTP, PIN ఎవరికీ చెప్పకండి.', en: 'This is fraud. Call 1930 right now and tell your bank. Never share your OTP or PIN.' },
+  secret: { te: 'నేను OTP, PIN, పాస్‌వర్డ్ ఎప్పుడూ అడగను. అవి ఎవరికీ చెప్పకండి.', en: 'I never ask for an OTP, PIN or password. Do not share them with anyone.' },
+  noMic: { te: 'ఈ పేజీలో మైక్ పని చేయదు. దయచేసి టైప్ చేయండి.', en: "The microphone isn't available on this page (it needs https or localhost). Please type instead." },
+  billNoKey: { te: 'బిల్లు ఫోటో చదవడానికి కీ సెట్ కాలేదు. సర్వీస్ నంబర్ చెప్పండి లేదా టైప్ చేయండి.', en: 'Bill reading needs an API key that is not set. Please say or type the service number.' },
+  confirm: (d) => ({
+    te: `${d.place_te || 'మీ ఊరి'}లో ${ruleName(d.problem_type, 'te')}, ${sinceText(d.hours_ago, 'te')}. అవునా?`,
+    en: `${ruleName(d.problem_type, 'en')} in ${d.place || 'your village'}, ${sinceText(d.hours_ago, 'en')}. Is that right?`,
+  }),
+  complaintGot: (n) => ({ te: `ఫిర్యాదు నంబర్ ${spaced(n)}. నోట్ చేసుకున్నాను.`, en: `Complaint number ${spaced(n)}. Saved.` }),
+  serviceGot: (n) => ({ te: `సర్వీస్ నంబర్ ${spaced(n)}. సరైనదేనా?`, en: `Service number ${spaced(n)}. Is that right?` }),
+  rule: (a) => {
+    const r = a.rule;
+    const areaTe = a.area === 'rural' ? 'గ్రామాల్లో' : 'పట్టణాల్లో';
+    const perDayTe = a.per_day ? ' రోజుకు' : '';
+    const perDayEn = a.per_day ? ' per day of delay' : '';
+    const te = `నియమం ${r.clause} ప్రకారం, ${areaTe} ఈ సమస్యను ${a.limit_text.te} లోపు సరిచేయాలి. ` + (a.mode === 'automatic'
+      ? `లేకపోతే ₹${a.rate}${perDayTe} మీ బిల్లులో ఆటోమేటిక్‌గా రావాలి.`
+      : `లేకపోతే మీకు ₹${a.rate}${perDayTe} పరిహారం రావాలి. దానికి 30 రోజుల్లోపు క్లెయిమ్ చేయాలి. గడువు నేను గమనిస్తాను.`);
+    const en = `Rule ${r.clause}: in ${a.area === 'rural' ? 'rural areas' : 'towns'} this must be fixed within ${a.limit_text.en}. ` + (a.mode === 'automatic'
+      ? `If not, ₹${a.rate}${perDayEn} should come automatically in your bill.`
+      : `If not, you are owed ₹${a.rate}${perDayEn}, but you must claim it within 30 days. I will watch the deadline.`);
+    return { te, en };
+  },
+  missed: (amt) => ({ te: `APSPDCL గడువు దాటింది. మీకు ₹${amt} రావాలి. మీ క్లెయిమ్ సిద్ధం చేయమంటారా?`, en: `APSPDCL missed its deadline. You are owed ₹${amt}. Shall I prepare your claim?` }),
+  missedAuto: (amt) => ({ te: `గడువు దాటింది. ₹${amt} మీ తదుపరి బిల్లులో ఆటోమేటిక్‌గా రావాలి. రాకపోతే క్లెయిమ్ సిద్ధం చేస్తాను.`, en: `The deadline passed. ₹${amt} should come automatically in your next bill. If it doesn't, I'll prepare a claim.` }),
+  cgrfDue: { te: '90 రోజులు దాటినా పరిహారం రాకపోతే వినియోగదారుల ఫిర్యాదుల వేదిక (CGRF) కి వెళ్లవచ్చు. ఫిర్యాదు సిద్ధం చేశాను.', en: 'If the money has not come within 90 days, you can go to the Consumer Grievance Redressal Forum. Your complaint is drafted.' },
+};
+
+function ruleName(id, lang) {
+  const r = state.rulesById[id];
+  if (!r) return lang === 'te' ? 'కరెంట్ సమస్య' : 'Power problem';
+  return lang === 'te' ? r.name_te : r.name_en;
+}
+
+function sinceText(hours, lang) {
+  if (hours == null) return lang === 'te' ? 'సమయం తెలియదు' : 'time not known';
+  if (hours < 1) return lang === 'te' ? 'ఇప్పుడే' : 'just now';
+  if (hours < 24) {
+    const h = Math.round(hours);
+    if (lang === 'te') return h === 1 ? 'ఒక గంట నుండి' : `${h} గంటల నుండి`;
+    return `for ${h} hour${h > 1 ? 's' : ''}`;
+  }
+  const d = Math.round(hours / 24);
+  if (lang === 'te') return d === 1 ? 'నిన్నటి నుండి' : `${d} రోజుల నుండి`;
+  return `for ${d} day${d > 1 ? 's' : ''}`;
+}
+
+// ------------------------------------------------------------------ server calls
+async function api(path, body, isForm = false) {
+  const opts = body === undefined ? {} : {
+    method: 'POST',
+    body: isForm ? body : JSON.stringify(body),
+    headers: isForm ? {} : { 'Content-Type': 'application/json' },
+  };
+  const res = await fetch(path, opts);
+  let data = null;
+  try { data = await res.json(); } catch { /* not JSON */ }
+  if (!res.ok) {
+    const err = new Error((data && (data.message || data.detail)) || res.statusText);
+    err.status = res.status; err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+// ------------------------------------------------------------------ chat and speech output
+const chat = $('#chat');
+
+function addMsg(who, te, en) {
+  const el = document.createElement('div');
+  el.className = `msg ${who}`;
+  const p = document.createElement('p');
+  p.className = 'te'; p.textContent = te; el.append(p);
+  if (en) { const s = document.createElement('p'); s.className = 'en'; s.textContent = en; el.append(s); }
+  if (who === 'bot') {
+    const b = document.createElement('button');
+    b.className = 'replay'; b.textContent = '🔊'; b.title = 'Play again'; b.setAttribute('aria-label', 'Play again');
+    b.onclick = () => speakOut({ te, en }, true);
+    el.append(b);
+  }
+  chat.append(el);
+  el.scrollIntoView({ behavior: 'smooth', block: 'end' });
+}
+
+function say(msg) { addMsg('bot', msg.te, msg.en); speakOut(msg); }
+function note(text) { addMsg('note', text); }
+
+function teluguVoice() {
+  if (!('speechSynthesis' in window)) return null;
+  return speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith('te')) || null;
+}
+
+function playBase64(b64, mime) {
+  return new Promise((resolve) => {
+    const audio = new Audio(`data:${mime};base64,${b64}`);
+    audio.onended = resolve; audio.onerror = resolve;
+    audio.play().catch(resolve);
+  });
+}
+
+function speakBrowser(text) {
+  return new Promise((resolve) => {
+    const voice = teluguVoice();
+    if (!voice) return resolve();
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = voice; u.lang = voice.lang; u.rate = 0.95;
+    u.onend = resolve; u.onerror = resolve;
+    speechSynthesis.speak(u);
+  });
+}
+
+function speakOut(msg, force = false) {
+  if (!state.speakerOn && !force) return;
+  state.speakChain = state.speakChain.then(async () => {
+    if (state.keys.sarvam) {
+      try { const r = await api('/api/speak', { text: msg.te, language: 'te-IN' }); return playBase64(r.audio, r.mime); } catch { /* fall back */ }
+    }
+    return speakBrowser(msg.te);
+  });
+}
+
+// ------------------------------------------------------------------ choices (picture buttons)
+const ICONS = {
+  transformer: '<svg viewBox="0 0 48 48"><rect x="22" y="4" width="4" height="40" fill="#5c6670"/><rect x="10" y="14" width="28" height="16" rx="3" fill="#198754"/><path d="M24 30l-4 8h5l-2 7 7-10h-5l3-5z" fill="#f5b301"/></svg>',
+  line: '<svg viewBox="0 0 48 48"><rect x="8" y="6" width="4" height="38" fill="#5c6670"/><rect x="36" y="6" width="4" height="38" fill="#5c6670"/><path d="M10 12 Q18 20 22 16 M26 22 Q32 26 38 12" stroke="#b02a37" stroke-width="2.5" fill="none"/></svg>',
+  house: '<svg viewBox="0 0 48 48"><path d="M6 24L24 8l18 16v18H6z" fill="#198754"/><rect x="19" y="30" width="10" height="12" fill="#fff"/><circle cx="35" cy="14" r="5" fill="#5c6670"/></svg>',
+  street: '<svg viewBox="0 0 48 48"><path d="M2 26L12 18l10 8v16H2z" fill="#198754"/><path d="M26 26l10-8 10 8v16H26z" fill="#198754"/><rect x="0" y="42" width="48" height="4" fill="#5c6670"/></svg>',
+  meter: '<svg viewBox="0 0 48 48"><rect x="8" y="6" width="32" height="36" rx="4" fill="#5c6670"/><rect x="13" y="12" width="22" height="10" fill="#e3f2e8"/><text x="24" y="20" font-size="7" text-anchor="middle" fill="#0f5132">0123</text><circle cx="24" cy="32" r="5" fill="#f5b301"/></svg>',
+  bill: '<svg viewBox="0 0 48 48"><path d="M10 4h22l8 8v32H10z" fill="#fff" stroke="#5c6670" stroke-width="2"/><text x="24" y="32" font-size="16" text-anchor="middle" fill="#b02a37">₹</text></svg>',
+  voltage: '<svg viewBox="0 0 48 48"><circle cx="24" cy="20" r="12" fill="#f5e7a8"/><rect x="19" y="32" width="10" height="8" fill="#5c6670"/><path d="M24 12v10" stroke="#5c6670" stroke-width="2"/></svg>',
+  yes: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" fill="#198754"/><path d="M14 25l7 7 13-15" stroke="#fff" stroke-width="4" fill="none"/></svg>',
+  no: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" fill="#b02a37"/><path d="M16 16l16 16M32 16L16 32" stroke="#fff" stroke-width="4"/></svg>',
+};
+const CHOICES = {
+  transformer_failure: { icon: 'transformer', te: 'ట్రాన్స్‌ఫార్మర్ కాలింది', en: 'Transformer burnt' },
+  line_breakdown: { icon: 'line', te: 'లైన్ తెగింది', en: 'Line broken' },
+  fuse_off: { icon: 'house', te: 'మా ఇంట్లో మాత్రమే', en: 'Only my house' },
+  meter: { icon: 'meter', te: 'మీటర్ సమస్య', en: 'Meter problem' },
+  bill: { icon: 'bill', te: 'బిల్లు తప్పు', en: 'Wrong bill' },
+  voltage: { icon: 'voltage', te: 'తక్కువ వోల్టేజ్', en: 'Low voltage' },
+  single: { icon: 'house', te: 'మా ఇల్లు మాత్రమే', en: 'Only my house' },
+  many: { icon: 'street', te: 'వీధి మొత్తం', en: 'Whole street' },
+  yes: { icon: 'yes', te: 'అవును', en: 'Yes' },
+  no: { icon: 'no', te: 'కాదు', en: 'No' },
+  later: { icon: 'bill', te: 'తర్వాత', en: 'Later' },
+};
+
+function showChoices(ids, onPick) {
+  const box = $('#choices');
+  box.innerHTML = '';
+  if (!ids || !ids.length) { box.hidden = true; return; }
+  ids.forEach((id) => {
+    const c = CHOICES[id];
+    const b = document.createElement('button');
+    b.className = 'choice';
+    b.innerHTML = `${ICONS[c.icon]}<b>${c.te}</b><small>${c.en}</small>`;
+    b.onclick = () => { box.hidden = true; addMsg('user', c.te, c.en); onPick(id); };
+    box.append(b);
+  });
+  box.hidden = false;
+}
+const hideChoices = () => { $('#choices').hidden = true; };
+
+// ------------------------------------------------------------------ the conversation
+function ask(expect, msg, choiceIds, onPick) {
+  state.expect = expect;
+  say(msg);
+  if (choiceIds) showChoices(choiceIds, onPick); else hideChoices();
+}
+
+async function handleUtterance(raw) {
+  const text = (raw || '').trim();
+  if (text.length < 2) return onUnclear();
+  addMsg('user', text);
+  hideChoices();
+  try {
+    switch (state.expect) {
+      case 'scope': return await answerScope(text);
+      case 'street_kind': return await answerStreetKind(text);
+      case 'place': return await answerPlace(text);
+      case 'since': return await answerSince(text);
+      case 'complaint': case 'complaint_after_call': return await answerComplaint(text);
+      case 'confirm': return await answerConfirm(text);
+      case 'service': return await answerService(text);
+      case 'service_confirm': return await answerServiceConfirm(text);
+      case 'claim_yes': return await answerClaim(text);
+      default: return await describe(text);
+    }
+  } catch (err) {
+    console.error(err);
+    note(`Something went wrong: ${err.message}`);
+  }
+}
+
+async function parse(text, expect) {
+  const r = await api('/api/parse', { text, expect });
+  if (r.secret_warning) say(T.secret);
+  return r.value;
+}
+
+function onUnclear(repeat) {
+  state.failures += 1;
+  if (state.failures >= 2) {
+    if (state.expect === 'describe') {
+      say(T.pictures);
+      return showChoices(['transformer_failure', 'line_breakdown', 'fuse_off', 'voltage', 'meter', 'bill'], pickProblem);
+    }
+    if (repeat) return ask(state.expect, repeat.msg, repeat.choices, repeat.onPick);
+  }
+  say(T.unclear);
+}
+
+async function describe(text) {
+  state.expect = 'describe';
+  const u = await api('/api/understand', { text });
+  if (u.secret_warning) say(T.secret);
+  if (u.route === 'fraud') { state.failures = 0; showFraudCard(); return say(T.fraud); }
+  if (u.route === 'consumer') { state.failures = 0; return showConsumerCard(text); }
+  if (u.route !== 'electricity') {
+    state.failures += 1;
+    if (state.failures >= 2) { say(T.pictures); return showChoices(['transformer_failure', 'line_breakdown', 'fuse_off', 'voltage', 'meter', 'bill'], pickProblem); }
+    return say(T.unknownTopic);
+  }
+  state.failures = 0;
+  const place = u.place || null;
+  state.draft = {
+    problem_type: u.problem_type,
+    place: place && place.name, place_te: place && place.name_te, area: (place && place.area) || 'rural',
+    hours_ago: u.hours_ago, affected: u.affected, complaint_number: u.complaint_number,
+  };
+  if (u.complaint_number) state.draft.registered_at = startTime(u.hours_ago);
+  note(`Understood by ${u.engine === 'claude' ? 'Claude' : 'built-in engine'}: ${ruleName(u.problem_type, 'en')}`);
+  nextStep();
+}
+
+function pickProblem(id) {
+  state.failures = 0;
+  state.draft = Object.assign(state.draft || {}, {
+    problem_type: id,
+    affected: ['transformer_failure', 'line_breakdown'].includes(id) ? 'many' : 'single',
+  });
+  if (state.draft.area == null) state.draft.area = 'rural';
+  nextStep();
+}
+
+const startTime = (hoursAgo) => iso(new Date(now().getTime() - (hoursAgo || 0) * 3600e3));
+
+function nextStep() {
+  const d = state.draft;
+  if (d.problem_type === 'no_supply' || !d.problem_type) {
+    if (d.affected === 'single') d.problem_type = 'fuse_off';
+    else if (d.affected === 'many') return ask('street_kind', T.askStreetKind, ['transformer_failure', 'line_breakdown'], (id) => { d.problem_type = id; nextStep(); });
+    else return ask('scope', T.askScope, ['single', 'many'], (id) => { d.affected = id; nextStep(); });
+  }
+  if (!d.place) return ask('place', T.askPlace);
+  if (d.hours_ago == null) return ask('since', T.askSince);
+  if (!d.complaint_number && !d.complaint_asked) {
+    d.complaint_asked = true;
+    return ask('complaint', T.askComplaint, ['no'], () => answerComplaint('ledu'));
+  }
+  if (!d.complaint_number) { showCallCard(); return ask('complaint_after_call', T.call1912); }
+  if (!d.confirmed) {
+    return ask('confirm', T.confirm(d), ['yes', 'no'], (id) => answerConfirm(id === 'yes' ? 'avunu' : 'kaadu'));
+  }
+  return createCase();
+}
+
+async function answerScope(text) {
+  const v = await parse(text, 'scope');
+  if (!v) return onUnclear({ msg: T.askScope, choices: ['single', 'many'], onPick: (id) => { state.draft.affected = id; nextStep(); } });
+  state.failures = 0; state.draft.affected = v; nextStep();
+}
+
+async function answerStreetKind(text) {
+  const v = await parse(text, 'street_kind');
+  if (!v) return onUnclear({ msg: T.askStreetKind, choices: ['transformer_failure', 'line_breakdown'], onPick: (id) => { state.draft.problem_type = id; nextStep(); } });
+  state.failures = 0; state.draft.problem_type = v; nextStep();
+}
+
+async function answerPlace(text) {
+  const v = await parse(text, 'place');
+  if (!v) return onUnclear({ msg: T.askPlace });
+  state.failures = 0;
+  Object.assign(state.draft, { place: v.name, place_te: v.name_te, area: v.area || state.draft.area || 'rural' });
+  nextStep();
+}
+
+async function answerSince(text) {
+  const v = await parse(text, 'since');
+  if (v == null) {
+    if (state.failures >= 1) { state.draft.hours_ago = 0; note('Time not understood; the clock starts now.'); return nextStep(); }
+    return onUnclear({ msg: T.askSince });
+  }
+  state.failures = 0; state.draft.hours_ago = v; nextStep();
+}
+
+async function answerComplaint(text) {
+  const d = state.draft;
+  const v = await parse(text, 'complaint');
+  if (v === false) { d.complaint_asked = true; return nextStep(); }
+  if (!v) return onUnclear({ msg: state.expect === 'complaint' ? T.askComplaint : T.call1912 });
+  state.failures = 0;
+  d.complaint_number = v;
+  // Already complained earlier: the clock started when the problem was reported.
+  d.registered_at = state.expect === 'complaint' ? startTime(d.hours_ago) : iso();
+  say(T.complaintGot(v));
+  nextStep();
+}
+
+async function answerConfirm(text) {
+  const v = await parse(text, 'yesno');
+  if (v === true) { state.draft.confirmed = true; return nextStep(); }
+  if (v === false) { state.draft = null; state.expect = 'describe'; return say(T.restart); }
+  onUnclear({ msg: T.confirm(state.draft), choices: ['yes', 'no'], onPick: (id) => answerConfirm(id === 'yes' ? 'avunu' : 'kaadu') });
+}
+
+async function createCase() {
+  const d = state.draft;
+  const a = await api('/api/assess', {
+    problem_type: d.problem_type, area: d.area || 'rural',
+    registered_at: d.registered_at || iso(), affected: d.affected, now: iso(),
+  });
+  const c = {
+    id: `c${Date.now()}`, created_at: iso(), problem_type: d.problem_type,
+    place: d.place, place_te: d.place_te, area: a.area, affected: d.affected,
+    complaint_number: d.complaint_number, registered_at: a.registered_at, deadline: a.deadline,
+    claim_by: a.claim_by, pay_by: a.pay_by, mode: a.mode, rate: a.rate, per_day: a.per_day,
+    clause: a.rule.clause, limit_en: a.limit_text.en, status: 'open', service_number: null, alerted: false,
+  };
+  state.cases.unshift(c);
+  saveCases();
+  state.draft = null;
+  $('#cards').innerHTML = '';
+  say(T.rule(a));
+  state.serviceCaseId = c.id;
+  ask('service', T.askService, ['later'], () => { state.expect = 'describe'; note('Add the service number later from the complaint card.'); });
+  renderCases();
+}
+
+async function answerService(text) {
+  const v = await parse(text, 'digits');
+  if (!v && text.length > 12) { state.expect = 'describe'; return describe(text); } // a new complaint, not a number
+  if (!v) return onUnclear({ msg: T.askService });
+  state.failures = 0;
+  state.pendingService = v;
+  ask('service_confirm', T.serviceGot(v), ['yes', 'no'], (id) => answerServiceConfirm(id === 'yes' ? 'avunu' : 'kaadu'));
+}
+
+async function answerServiceConfirm(text) {
+  const v = await parse(text, 'yesno');
+  if (v === false) return ask('service', T.askService);
+  if (v !== true) return onUnclear({ msg: T.serviceGot(state.pendingService), choices: ['yes', 'no'], onPick: (id) => answerServiceConfirm(id === 'yes' ? 'avunu' : 'kaadu') });
+  const c = caseById(state.serviceCaseId);
+  if (c) { c.service_number = state.pendingService; saveCases(); renderCases(); }
+  state.expect = 'describe';
+  note('Service number saved. Watching the deadline.');
+}
+
+async function answerClaim(text) {
+  const v = await parse(text, 'yesno');
+  const c = caseById(state.pendingClaimId);
+  state.expect = 'describe';
+  if (v === true && c) return makeLetter(c, 'claim');
+  if (v === false) return say(T.claimLater);
+  state.expect = 'claim_yes';
+  onUnclear({ msg: T.missed(c ? c.amount_due : ''), choices: ['yes', 'no'], onPick: (id) => answerClaim(id === 'yes' ? 'avunu' : 'kaadu') });
+}
+
+// ------------------------------------------------------------------ route cards
+function card(cls, html) {
+  const el = document.createElement('div');
+  el.className = `card ${cls}`;
+  el.innerHTML = html;
+  $('#cards').prepend(el);
+  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  return el;
+}
+
+async function showConsumerCard(text) {
+  const r = await api('/api/nch', { text });
+  card('consumer', `
+    <h3>జాతీయ వినియోగదారుల హెల్ప్‌లైన్ <small>National Consumer Helpline · 1915</small></h3>
+    <p>కంపెనీ, షాప్, సర్వీస్ సెంటర్ మీద ఫిర్యాదు ఇక్కడికి వెళ్తుంది. <span class="meta">Complaints about a company, shop or service centre go here first.</span></p>
+    <div class="actions">
+      <a class="primary" href="${r.url}" target="_blank" rel="noopener">WhatsApp లో పంపండి · Send on WhatsApp</a>
+      <a href="tel:1915">📞 1915</a>
+    </div>
+    <p class="meta">పరిష్కారం రాకపోతే: జిల్లా వినియోగదారుల కమిషన్ (<a href="https://e-jagriti.gov.in" target="_blank" rel="noopener">e-Jagriti</a>), ₹5 లక్షల వరకు ఫీజు లేదు. · If unresolved: District Consumer Commission on e-Jagriti, no fee for claims up to ₹5 lakh.</p>`);
+  say(T.consumer);
+}
+
+function showFraudCard() {
+  card('fraud', `
+    <h3>🚨 వెంటనే 1930 కి కాల్ చేయండి <small>Call 1930 now</small></h3>
+    <p>సైబర్ మోసం జరిగిన వెంటనే చెబితే డబ్బు ఆపే అవకాశం ఉంటుంది. <span class="meta">Reporting fast gives the best chance of stopping the money.</span></p>
+    <div class="actions">
+      <a class="danger" href="tel:1930">📞 1930</a>
+      <a href="https://cybercrime.gov.in" target="_blank" rel="noopener">cybercrime.gov.in</a>
+    </div>
+    <p class="meta">మీ బ్యాంక్‌కి కాల్ చేసి కార్డ్/UPI బ్లాక్ చేయించండి. · Call your bank to block the card or UPI.</p>`);
+}
+
+function showCallCard() {
+  card('', `
+    <h3>📞 1912 <small>APSPDCL complaint line</small></h3>
+    <p>ఫిర్యాదు నంబర్ తీసుకోండి — గడువు అక్కడి నుండే మొదలవుతుంది. <span class="meta">Get the complaint number: the deadline starts from it.</span></p>
+    <div class="actions"><a class="primary" href="tel:1912">📞 Call 1912</a></div>`);
+}
+
+// ------------------------------------------------------------------ complaints, clock and paperwork
+const caseById = (id) => state.cases.find((c) => c.id === id);
+function saveCases() { store.set('hakku.cases', state.cases); }
+
+function fmt(isoStr) {
+  return new Date(isoStr).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+}
+
+function countdown(c) {
+  const ms = new Date(c.deadline) - now();
+  const abs = Math.abs(ms);
+  const d = Math.floor(abs / 864e5), h = Math.floor((abs % 864e5) / 36e5), m = Math.floor((abs % 36e5) / 6e4);
+  const span = `${d ? `${d}d ` : ''}${h}h ${m}m`;
+  return ms > 0 ? { text: `⏳ ${span} left · మిగిలింది`, late: false } : { text: `⚠ ${span} past deadline · గడువు దాటింది`, late: true };
+}
+
+const STATUS = {
+  open: ['open', 'గడువు నడుస్తోంది · Clock running'],
+  missed: ['missed', 'గడువు దాటింది · Deadline missed'],
+  claimed: ['claimed', 'క్లెయిమ్ చేశారు · Claimed'],
+  fixed: ['fixed', 'పరిష్కారమైంది · Fixed'],
+};
+
+function renderCases() {
+  const box = $('#cases');
+  box.innerHTML = '';
+  if (!state.cases.length) { box.innerHTML = '<p class="empty">ఇంకా ఫిర్యాదులు లేవు · No complaints yet.</p>'; return; }
+  state.cases.forEach((c) => {
+    const [cls, label] = STATUS[c.status] || STATUS.open;
+    const cd = countdown(c);
+    const payDue = c.status === 'claimed' && now() > new Date(c.pay_by);
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.innerHTML = `
+      <h3>${ruleName(c.problem_type, 'te')} <small>${ruleName(c.problem_type, 'en')}</small></h3>
+      <span class="pill ${cls}">${label}</span>
+      <p class="meta">${c.place_te || ''} ${c.place ? `· ${c.place}` : ''} (${c.area}) · ఫిర్యాదు #${c.complaint_number || '—'} · సర్వీస్ నం. ${c.service_number || '—'}</p>
+      <p class="meta">Rule ${c.clause}: fix within ${c.limit_en} · ₹${c.rate}${c.per_day ? '/day' : ''} · ${c.mode === 'automatic' ? 'paid automatically' : 'must be claimed within 30 days'}</p>
+      <p class="meta">Clock from ${fmt(c.registered_at)} · Deadline ${fmt(c.deadline)}</p>
+      ${c.status === 'fixed' ? '' : `<p class="countdown ${cd.late ? 'late' : ''}" data-cd="${c.id}">${cd.text}</p>`}
+      <div class="actions">
+        ${c.status === 'open' ? '<button data-act="fixed">✓ సరిచేశారు · Fixed</button>' : ''}
+        <button data-act="claim" class="${c.status === 'missed' ? 'primary' : ''}" ${['missed', 'claimed'].includes(c.status) ? '' : 'disabled'}>📄 క్లెయిమ్ లేఖ · Claim letter</button>
+        ${c.status === 'claimed' ? `<button data-act="cgrf" ${payDue ? 'class="primary"' : 'disabled'} title="After the 90-day payment window">⚖ CGRF</button>` : ''}
+        <button data-act="bill">📷 బిల్లు · Bill</button>
+        <a href="tel:1912">📞 1912</a>
+        <button data-act="delete" title="Delete">🗑</button>
+      </div>`;
+    el.querySelectorAll('[data-act]').forEach((b) => { b.onclick = () => caseAction(c.id, b.dataset.act); });
+    box.append(el);
+  });
+}
+
+async function caseAction(id, act) {
+  const c = caseById(id);
+  if (!c) return;
+  if (act === 'fixed') { c.status = 'fixed'; say(T.fixed); }
+  if (act === 'claim') return makeLetter(c, 'claim');
+  if (act === 'cgrf') { say(T.cgrfDue); return makeLetter(c, 'cgrf'); }
+  if (act === 'bill') { state.serviceCaseId = id; $('#bill-input').click(); return; }
+  if (act === 'delete') { state.cases = state.cases.filter((x) => x.id !== id); }
+  saveCases(); renderCases();
+}
+
+async function makeLetter(c, kind, show = true) {
+  state.letterCase = c; state.letterKind = kind;
+  const r = await api('/api/letter', {
+    kind, now: iso(),
+    case: Object.assign({}, c, { name: store.get('hakku.name', ''), phone: store.get('hakku.phone', ''), claimed_on: c.claimed_on ? fmt(c.claimed_on) : '' }),
+  });
+  $('#letter-title').textContent = kind === 'cgrf' ? 'CGRF ఫిర్యాదు · CGRF complaint' : 'క్లెయిమ్ లేఖ · Claim letter';
+  $('#letter-en').textContent = r.en;
+  $('#letter-te').textContent = r.te;
+  $('#l-whatsapp').href = `https://wa.me/?text=${encodeURIComponent(`${r.te}\n\n${r.en}`)}`;
+  const dlg = $('#letter');
+  if (show && !dlg.open) dlg.showModal();
+  if (kind === 'claim' && c.status !== 'claimed') {
+    c.status = 'claimed'; c.claimed_on = iso(); saveCases(); renderCases(); say(T.claimReady);
+  }
+}
+
+async function tick() {
+  document.querySelectorAll('[data-cd]').forEach((el) => {
+    const c = caseById(el.dataset.cd);
+    if (!c) return;
+    const cd = countdown(c);
+    el.textContent = cd.text;
+    el.classList.toggle('late', cd.late);
+  });
+  if (state.ticking) return;
+  state.ticking = true;
+  try { await checkDeadlines(); } catch (err) { console.warn(err); } finally { state.ticking = false; }
+}
+
+async function checkDeadlines() {
+  // Only interrupt when Hakku isn't in the middle of asking something.
+  const calm = state.expect === 'describe' && !$('#letter').open;
+  for (const c of state.cases) {
+    if (c.status !== 'open' || now() <= new Date(c.deadline)) continue;
+    c.status = 'missed';
+    const a = await api('/api/assess', { problem_type: c.problem_type, area: c.area, registered_at: c.registered_at, affected: c.affected, now: iso() });
+    c.amount_due = a.amount_due;
+    saveCases(); renderCases();
+  }
+  const due = calm && state.cases.find((c) => c.status === 'missed' && !c.alerted);
+  if (!due) return;
+  due.alerted = true; saveCases();
+  if (due.mode === 'automatic') return say(T.missedAuto(due.amount_due));
+  state.pendingClaimId = due.id;
+  ask('claim_yes', T.missed(due.amount_due), ['yes', 'no'], (id) => answerClaim(id === 'yes' ? 'avunu' : 'kaadu'));
+}
+
+function setOffset(hours) {
+  state.offsetMs = hours === 0 ? 0 : state.offsetMs + hours * 3600e3;
+  store.set('hakku.offset', state.offsetMs);
+  $('#clock-label').textContent = `⏱ +${Math.round(state.offsetMs / 3600e3)} h`;
+  if (hours === 0) state.cases.forEach((c) => { if (c.status === 'missed' && !c.claimed_on) { c.status = 'open'; c.alerted = false; } });
+  saveCases(); renderCases(); tick();
+}
+
+// ------------------------------------------------------------------ voice input
+const mic = $('#mic');
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recorder = null, chunks = [], meterStop = null, peak = 0, recStart = 0, recognition = null, autoStop = null;
+
+function voiceMode() {
+  if (!window.isSecureContext) return 'none';
+  if (state.keys.sarvam && navigator.mediaDevices && window.MediaRecorder) return 'sarvam';
+  if (SR) return 'browser';
+  return 'none';
+}
+
+function setMic(mode) {
+  mic.classList.toggle('recording', mode === 'recording');
+  mic.classList.toggle('busy', mode === 'busy');
+  $('#mic-label').innerHTML = mode === 'recording' ? 'వింటున్నాను…<br><small>Listening — release to send</small>'
+    : mode === 'busy' ? 'అర్థం చేసుకుంటున్నాను…<br><small>Working…</small>'
+      : 'నొక్కి పట్టుకుని మాట్లాడండి<br><small>Hold to speak</small>';
+}
+
+async function startListening() {
+  const mode = voiceMode();
+  if (mode === 'none') { say(T.noMic); $('#typed').focus(); return; }
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  state.recording = true; setMic('recording');
+  if (mode === 'browser') return startBrowserRecognition();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: true } });
+    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
+    recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    chunks = []; peak = 0; recStart = Date.now();
+    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => { stream.getTracks().forEach((t) => t.stop()); sendRecording(recorder.mimeType); };
+    meterStop = startMeter(stream);
+    recorder.start();
+    autoStop = setTimeout(stopListening, 25000); // the speech API takes up to 30 s
+  } catch (err) {
+    state.recording = false; setMic('idle');
+    say(T.noMic); console.warn(err);
+  }
+}
+
+function stopListening() {
+  clearTimeout(autoStop);
+  if (!state.recording) return;
+  state.recording = false;
+  if (recognition) { recognition.stop(); return; }
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+  if (meterStop) meterStop();
+}
+
+function startMeter(stream) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 512;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  let raf;
+  const loop = () => {
+    analyser.getFloatTimeDomainData(buf);
+    const rms = Math.sqrt(buf.reduce((s, x) => s + x * x, 0) / buf.length);
+    peak = Math.max(peak, rms);
+    $('#level').style.width = `${Math.min(100, rms * 400)}%`;
+    raf = requestAnimationFrame(loop);
+  };
+  loop();
+  return () => { cancelAnimationFrame(raf); $('#level').style.width = '0'; ctx.close(); };
+}
+
+async function sendRecording(mime) {
+  const seconds = (Date.now() - recStart) / 1000;
+  if (seconds < 0.7 || peak < 0.015) { setMic('idle'); return onUnclear(); } // too short or too quiet
+  setMic('busy');
+  const blob = new Blob(chunks, { type: mime || 'audio/webm' });
+  const form = new FormData();
+  form.append('audio', blob, mime && mime.includes('mp4') ? 'speech.m4a' : 'speech.webm');
+  form.append('language', $('#lang').value);
+  try {
+    const r = await api('/api/transcribe', form, true);
+    setMic('idle');
+    if (!r.transcript) return onUnclear();
+    await handleUtterance(r.transcript);
+  } catch (err) {
+    setMic('idle');
+    if (err.status === 503) { state.keys.sarvam = false; renderStatus(); note('SARVAM_API_KEY not set: switched to browser speech.'); }
+    else note(`Speech service error: ${err.message}`);
+  }
+}
+
+function startBrowserRecognition() {
+  recognition = new SR();
+  const lang = $('#lang').value;
+  recognition.lang = lang === 'unknown' ? 'te-IN' : lang;
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  let got = false;
+  recognition.onresult = (e) => {
+    const alt = e.results[0][0];
+    got = true;
+    // Chrome reports 0 when it has no score; only a real low score counts as unclear.
+    if (alt.confidence > 0 && alt.confidence < 0.35) return onUnclear();
+    handleUtterance(alt.transcript);
+  };
+  recognition.onerror = (e) => { if (e.error !== 'aborted') { got = true; onUnclear(); } };
+  recognition.onend = () => { state.recording = false; recognition = null; setMic('idle'); if (!got) onUnclear(); };
+  recognition.start();
+}
+
+// Hold to talk; a quick tap switches to tap-to-start, tap-to-stop.
+let pressAt = 0, tapMode = false;
+mic.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (state.recording) { tapMode = false; stopListening(); return; }
+  pressAt = Date.now(); tapMode = false;
+  startListening();
+});
+mic.addEventListener('pointerup', () => {
+  if (!state.recording) return;
+  if (Date.now() - pressAt < 350) { tapMode = true; return; }
+  stopListening();
+});
+mic.addEventListener('pointerleave', () => { if (state.recording && !tapMode && Date.now() - pressAt > 350) stopListening(); });
+mic.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ------------------------------------------------------------------ bill photo
+$('#bill-input').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  addMsg('user', '📷 బిల్లు ఫోటో', 'Bill photo');
+  const form = new FormData();
+  form.append('image', file);
+  try {
+    const r = await api('/api/bill', form, true);
+    if (!r.service_number) { ask('service', T.askService); return; }
+    state.pendingService = r.service_number;
+    ask('service_confirm', T.serviceGot(r.service_number), ['yes', 'no'], (id) => answerServiceConfirm(id === 'yes' ? 'avunu' : 'kaadu'));
+  } catch (err) {
+    if (err.status === 503) { say(T.billNoKey); state.expect = 'service'; } else note(`Bill reading failed: ${err.message}`);
+  }
+});
+
+// ------------------------------------------------------------------ start-up
+function renderStatus() {
+  const v = voiceMode();
+  const voice = { sarvam: 'Voice: Sarvam', browser: 'Voice: browser', none: 'Voice: type only' }[v];
+  $('#chip-voice').textContent = voice;
+  $('#chip-voice').title = state.keys.sarvam ? 'Sarvam speech-to-text and Telugu voice' : 'SARVAM_API_KEY not set';
+  $('#chip-voice').classList.toggle('off', !state.keys.sarvam);
+  $('#chip-brain').textContent = state.keys.anthropic ? 'Brain: Claude + rules' : 'Brain: built-in + rules';
+  $('#chip-brain').title = state.keys.anthropic ? 'Claude understands; the rules table decides' : 'ANTHROPIC_API_KEY not set: built-in Telugu/English engine';
+  $('#chip-brain').classList.toggle('off', !state.keys.anthropic);
+  $('#speaker').textContent = state.speakerOn ? '🔊' : '🔇';
+}
+
+async function init() {
+  try {
+    const [cfg, rules] = await Promise.all([api('/api/config'), api('/api/rules')]);
+    state.keys = cfg.keys;
+    rules.rules.forEach((r) => { state.rulesById[r.id] = r; });
+  } catch (err) { note(`Could not reach the server: ${err.message}`); }
+  renderStatus();
+  renderCases();
+  $('#clock-label').textContent = `⏱ +${Math.round(state.offsetMs / 3600e3)} h`;
+  addMsg('bot', T.greet.te, T.greet.en);
+  if (voiceMode() === 'none') note(window.isSecureContext ? 'No speech support in this browser: type instead.' : 'Microphone needs https or localhost: type instead.');
+  if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
+  setInterval(tick, 1000);
+}
+
+$('#typeform').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = $('#typed');
+  const text = input.value;
+  input.value = '';
+  handleUtterance(text);
+});
+$('#demo-chips').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-demo]');
+  if (!b) return;
+  state.expect = 'describe'; state.draft = null; state.failures = 0;
+  handleUtterance(b.dataset.demo);
+});
+document.querySelectorAll('[data-ff]').forEach((b) => { b.onclick = () => setOffset(Number(b.dataset.ff)); });
+$('#speaker').onclick = () => {
+  state.speakerOn = !state.speakerOn; store.set('hakku.speaker', state.speakerOn);
+  if (!state.speakerOn && 'speechSynthesis' in window) speechSynthesis.cancel();
+  renderStatus();
+};
+$('#l-name').value = store.get('hakku.name', '');
+$('#l-phone').value = store.get('hakku.phone', '');
+['l-name', 'l-phone'].forEach((id) => {
+  $(`#${id}`).addEventListener('change', () => {
+    store.set(id === 'l-name' ? 'hakku.name' : 'hakku.phone', $(`#${id}`).value);
+    if (state.letterCase && $('#letter').open) makeLetter(state.letterCase, state.letterKind, false);
+  });
+});
+$('#l-print').onclick = () => window.print();
+$('#l-copy').onclick = () => navigator.clipboard && navigator.clipboard.writeText(`${$('#letter-te').textContent}\n\n${$('#letter-en').textContent}`);
+
+init();
