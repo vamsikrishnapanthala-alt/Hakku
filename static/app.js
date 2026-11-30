@@ -762,10 +762,10 @@ $('#bill-input').addEventListener('change', async (e) => {
 function renderStatus() {
   const v = voiceMode();
   const voice = { sarvam: 'Voice: Sarvam', browser: 'Voice: browser', none: 'Voice: type only' }[v];
-  $('#chip-voice').textContent = voice;
+  $('#chip-voice').textContent = state.keys.sarvam ? voice : `${voice} (Sarvam key not set)`;
   $('#chip-voice').title = state.keys.sarvam ? 'Sarvam speech-to-text and Telugu voice' : 'SARVAM_API_KEY not set';
   $('#chip-voice').classList.toggle('off', !state.keys.sarvam);
-  $('#chip-brain').textContent = state.keys.anthropic ? 'Brain: Claude + rules' : 'Brain: built-in + rules';
+  $('#chip-brain').textContent = state.keys.anthropic ? 'Brain: Claude + rules' : 'Brain: built-in (Claude key not set)';
   $('#chip-brain').title = state.keys.anthropic ? 'Claude understands; the rules table decides' : 'ANTHROPIC_API_KEY not set: built-in Telugu/English engine';
   $('#chip-brain').classList.toggle('off', !state.keys.anthropic);
   $('#speaker').textContent = state.speakerOn ? '🔊' : '🔇';
