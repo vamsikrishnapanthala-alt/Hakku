@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -130,14 +131,14 @@ class AssessIn(BaseModel):
     problem_type: str
     area: str = "rural"
     registered_at: str
-    affected: str | None = None
-    now: str | None = None
+    affected: Optional[str] = None
+    now: Optional[str] = None
 
 
 class LetterIn(BaseModel):
     kind: str = "claim"
     case: dict
-    now: str | None = None
+    now: Optional[str] = None
 
 
 @app.post("/api/assess")

@@ -16,7 +16,7 @@ docker compose up --build
 
 Then open **http://localhost:3000**. No keys and no `.env` file are needed.
 
-Without Docker (Python 3.10+):
+Without Docker (Python 3.8 or newer):
 
 ```bash
 pip install -r requirements.txt
