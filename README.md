@@ -16,7 +16,11 @@ docker compose up --build
 
 Then open **http://localhost:3000**. No keys and no `.env` file are needed.
 
-Without Docker (Python 3.8 or newer):
+Without Docker:
+
+- **Windows, no typing:** double-click `start-windows.bat`. It finds Python (Anaconda or python.org), downloads the app's parts into `.deps` on the first run, asks once for the Sarvam key (checks it with Sarvam, keeps it in `.env`), and opens the app in Chrome. Keep its window open while you use the app.
+- **Any computer with Python 3.8 or newer:** `python -m app.launch` does the same.
+- **By hand:**
 
 ```bash
 pip install -r requirements.txt
@@ -81,6 +85,8 @@ app/rules.py      deadline and compensation maths
 app/data/rules.json  APERC Regulation 7 of 2004 (consolidated to 2025): limits, amounts, clauses
 app/letters.py    claim letter, CGRF complaint, National Consumer Helpline message
 app/ai.py         optional Sarvam (speech) and Anthropic (understanding, bill photo) calls
+app/launch.py     one-command start: installs parts, checks the Sarvam key, opens the browser
+start-windows.bat double-click starter for Windows (runs app/launch.py)
 tests/            pytest suite (runs with no keys)
 ```
 

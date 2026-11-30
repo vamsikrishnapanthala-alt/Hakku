@@ -1,5 +1,5 @@
 # Version ranges, not exact pins, so pip picks builds that match your Python (3.8+).
 fastapi>=0.100,<1
-uvicorn[standard]>=0.23
+uvicorn>=0.23
 httpx>=0.24
 python-multipart>=0.0.6
