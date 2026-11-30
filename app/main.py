@@ -47,6 +47,27 @@ def get_rules() -> dict:
     return rules.load()
 
 
+@app.get("/api/selftest")
+async def selftest() -> dict:
+    """Open this in a browser to check that each configured key really works."""
+    report = {}
+    try:
+        await ai.speak("నమస్కారం", "te-IN")
+        report["sarvam"] = "ok"
+    except ai.KeyNotSet:
+        report["sarvam"] = "key not set"
+    except Exception as exc:
+        report["sarvam"] = f"error: {exc}"
+    try:
+        u = await ai.understand("maa oori transformer kaalipoyindi")
+        report["anthropic"] = "ok" if u.get("route") == "electricity" else f"unexpected reply: {u}"
+    except ai.KeyNotSet:
+        report["anthropic"] = "key not set"
+    except Exception as exc:
+        report["anthropic"] = f"error: {exc}"
+    return report
+
+
 # ---------------------------------------------------------------- understanding
 class TextIn(BaseModel):
     text: str
