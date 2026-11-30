@@ -107,7 +107,7 @@ NO = ["no", "nope", "wrong", "not", "kaadu", "ledu", "vaddu", "కాదు", "�
 
 # Villages and towns around Tirupati for the pilot. Anything else is asked for.
 PLACES = {
-    "Yerpedu": (["yerpedu", "erpedu", "yerpeedu", "ఏర్పేడు", "యెర్పేడు", "యేర్పేడు"], "rural", "ఏర్పేడు"),
+    "Yerpedu": (["yerpedu", "erpedu", "yerpeedu", "ఏర్పేడు", "యెర్పేడు", "యేర్పేడు", "ఎర్పేడు", "యర్పేడు"], "rural", "ఏర్పేడు"),
     "Srikalahasti": (["srikalahasti", "kalahasti", "శ్రీకాళహస్తి", "కాళహస్తి"], "town", "శ్రీకాళహస్తి"),
     "Renigunta": (["renigunta", "రేణిగుంట"], "rural", "రేణిగుంట"),
     "Tirupati": (["tirupati", "tirupathi", "తిరుపతి"], "town", "తిరుపతి"),
